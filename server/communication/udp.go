@@ -72,7 +72,7 @@ func Reciver(cfg *Config) {
 			continue
 		}
 
-		privateIp := net.IPv4(buffer[16], buffer[17], buffer[18], buffer[19]).String()
+		privateIp := net.IPv4(buffer[12], buffer[13], buffer[14], buffer[15]).String()
 
 		packet := make([]byte, n)
 		copy(packet, buffer[:n])
