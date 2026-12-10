@@ -1,8 +1,10 @@
 package communication
 
 import (
+	"errors"
 	"log"
 	"net"
+	"strconv"
 	"sync"
 
 	"github.com/songgao/water"
@@ -13,8 +15,24 @@ type Config struct {
 	Ifce        *water.Interface
 	TunnelName  string
 	Conn        *net.UDPConn
-	ReciverAddr *net.UDPAddr
-	mu          sync.RWMutex
+	ReciverAddr map[string]*net.UDPAddr
+	Mu          sync.RWMutex
+}
+
+func GeneratePrivateIP(cfg *Config) (string, error) {
+	if len(cfg.ReciverAddr) == 0 {
+		cfg.ReciverAddr["10.4.0.2"] = nil
+		return "10.4.0.2", nil
+	}
+	for i := 2; i < 255; i++ {
+		ip := "10.4.0." + strconv.Itoa(i)
+		if _, exists := cfg.ReciverAddr[ip]; !exists {
+			cfg.ReciverAddr[ip] = nil
+			return ip, nil
+		}
+	}
+
+	return "", errors.New("no available private IPs")
 }
 
 func GetConfig() *Config {
@@ -36,10 +54,11 @@ func GetConfig() *Config {
 	}
 
 	return &Config{
-		queue:      make(chan []byte),
-		Ifce:       ifce,
-		TunnelName: ifce.Name(),
-		Conn:       conn,
+		queue:       make(chan []byte),
+		Ifce:        ifce,
+		TunnelName:  ifce.Name(),
+		Conn:        conn,
+		ReciverAddr: make(map[string]*net.UDPAddr),
 	}
 }
 
@@ -53,9 +72,7 @@ func Reciver(cfg *Config) {
 			continue
 		}
 
-		cfg.mu.Lock()
-		cfg.ReciverAddr = addr
-		cfg.mu.Unlock()
+		privateIp := net.IPv4(buffer[16], buffer[17], buffer[18], buffer[19]).String()
 
 		packet := make([]byte, n)
 		copy(packet, buffer[:n])
@@ -65,14 +82,21 @@ func Reciver(cfg *Config) {
 			n, addr,
 		)
 
+		if cfg.ReciverAddr[privateIp] == nil {
+			cfg.Mu.Lock()
+			cfg.ReciverAddr[privateIp] = addr
+			cfg.Mu.Unlock()
+		}
+
 		cfg.queue <- packet
 	}
 }
 
 func SendResponse(packet []byte, cfg *Config) {
-	cfg.mu.RLock()
-	addr := cfg.ReciverAddr
-	cfg.mu.RUnlock()
+	privateIp := net.IPv4(packet[16], packet[17], packet[18], packet[19]).String()
+	cfg.Mu.RLock()
+	addr := cfg.ReciverAddr[privateIp]
+	cfg.Mu.RUnlock()
 
 	if addr == nil {
 		return

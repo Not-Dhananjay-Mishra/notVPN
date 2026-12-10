@@ -1,9 +1,12 @@
 package communication
 
 import (
+	"client/api"
 	"log"
 	"net"
+	"os"
 
+	"github.com/joho/godotenv"
 	"github.com/songgao/water"
 )
 
@@ -11,9 +14,21 @@ type Config struct {
 	Ifce       *water.Interface
 	TunnelName string
 	Conn       *net.UDPConn
+	ServerIP   string
+	PrivateIP  string
 }
 
 func GetConfig() *Config {
+	err := godotenv.Load()
+	if err != nil {
+		log.Println("Error loading .env file:", err)
+	}
+
+	serverIP := os.Getenv("SERVER_IP")
+	if serverIP == "" {
+		log.Fatal("SERVER_IP environment variable is not set")
+	}
+	privateIP := api.GetPrivateIP(serverIP)
 	ifce, err := water.New(water.Config{
 		DeviceType: water.TUN,
 	})
@@ -23,7 +38,7 @@ func GetConfig() *Config {
 
 	address, err := net.ResolveUDPAddr(
 		"udp",
-		"129.212.226.226:9434",
+		serverIP+":9434",
 	)
 	if err != nil {
 		log.Fatal(err)
@@ -41,6 +56,8 @@ func GetConfig() *Config {
 		Ifce:       ifce,
 		TunnelName: ifce.Name(),
 		Conn:       conn,
+		ServerIP:   serverIP,
+		PrivateIP:  privateIP,
 	}
 }
 
