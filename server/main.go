@@ -14,6 +14,7 @@ func main() {
 	log.Printf("Interface Name: %s\n", cfg.TunnelName)
 
 	go communication.Reciver(cfg)
+	go communication.ReadInTunnel(cfg)
 	fmt.Println("Reciver Started at :9434")
 	communication.Process(cfg)
 }
