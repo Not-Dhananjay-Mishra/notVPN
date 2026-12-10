@@ -53,13 +53,14 @@ func RecivePacket(cfg *Config) {
 
 	buffer := make([]byte, 65535)
 	for {
-		n, addr, err := conn.ReadFromUDP(buffer)
+		n, _, err := conn.ReadFromUDP(buffer)
 		if err != nil {
 			fmt.Printf("Error: %v\n", err)
 			continue
 		}
 
-		fmt.Printf("Received %s from %s\n", string(buffer[:n]), addr)
+		log.Println("Server response received")
+		//fmt.Printf("Received %s from %s\n", string(buffer[:n]), addr)
 		_, err = cfg.Ifce.Write(buffer[:n])
 		if err != nil {
 			log.Fatal(err)

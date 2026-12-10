@@ -59,7 +59,8 @@ func Reciver(cfg *Config) {
 		cfg.ReciverAddr = addr
 		cfg.mu.Unlock()
 
-		fmt.Printf("Received %s from %s\n", string(buffer[:n]), addr)
+		log.Println("Client request received")
+		//fmt.Printf("Received %s from %s\n", string(buffer[:n]), addr)
 		cfg.queue <- buffer[:n]
 	}
 }

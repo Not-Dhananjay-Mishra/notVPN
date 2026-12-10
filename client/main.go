@@ -19,8 +19,10 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		log.Printf("Packet Received: % x\n", packet[:n])
 
-		communication.SendPacket(packet)
+		log.Println("Packet received")
+		//log.Printf("Packet Received: % x\n", packet[:n])
+
+		communication.SendPacket(packet[:n])
 	}
 }
