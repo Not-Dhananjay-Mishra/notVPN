@@ -27,7 +27,7 @@ func GetConfig() *Config {
 }
 
 func SendPacket(packet []byte) {
-	conn, err := net.Dial("udp", "localhost:9434")
+	conn, err := net.Dial("udp", "129.212.226.226:9434")
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -1,7 +1,6 @@
 package communication
 
 import (
-	"fmt"
 	"log"
 	"net"
 	"sync"
@@ -10,12 +9,12 @@ import (
 )
 
 type Config struct {
-	queue       chan ([]byte)
+	queue       chan []byte
 	Ifce        *water.Interface
 	TunnelName  string
 	Conn        *net.UDPConn
 	ReciverAddr *net.UDPAddr
-	mu          sync.Mutex
+	mu          sync.RWMutex
 }
 
 func GetConfig() *Config {
@@ -25,6 +24,7 @@ func GetConfig() *Config {
 	if err != nil {
 		log.Fatal(err)
 	}
+
 	address, err := net.ResolveUDPAddr("udp", ":9434")
 	if err != nil {
 		log.Fatal(err)
@@ -44,14 +44,12 @@ func GetConfig() *Config {
 }
 
 func Reciver(cfg *Config) {
-	conn := cfg.Conn
+	buffer := make([]byte, 65535)
 
-	buffer := make([]byte, 1024)
 	for {
-		n, addr, err := conn.ReadFromUDP(buffer)
-
+		n, addr, err := cfg.Conn.ReadFromUDP(buffer)
 		if err != nil {
-			fmt.Printf("Error: %v\n", err)
+			log.Println(err)
 			continue
 		}
 
@@ -59,23 +57,32 @@ func Reciver(cfg *Config) {
 		cfg.ReciverAddr = addr
 		cfg.mu.Unlock()
 
-		log.Println("Client request received")
-		//fmt.Printf("Received %s from %s\n", string(buffer[:n]), addr)
-		cfg.queue <- buffer[:n]
+		packet := make([]byte, n)
+		copy(packet, buffer[:n])
+
+		log.Printf(
+			"Received %d bytes from %s",
+			n, addr,
+		)
+
+		cfg.queue <- packet
 	}
 }
 
 func SendResponse(packet []byte, cfg *Config) {
-	conn := cfg.Conn
-	if cfg.ReciverAddr == nil {
+	cfg.mu.RLock()
+	addr := cfg.ReciverAddr
+	cfg.mu.RUnlock()
+
+	if addr == nil {
 		return
 	}
-	_, err := conn.WriteToUDP(packet, cfg.ReciverAddr)
+
+	n, err := cfg.Conn.WriteToUDP(packet, addr)
 	if err != nil {
 		log.Println(err)
+		return
 	}
-	_, err = conn.Write(packet)
-	if err != nil {
-		log.Println(err)
-	}
+
+	log.Printf("Sent %d bytes to %s", n, addr)
 }
