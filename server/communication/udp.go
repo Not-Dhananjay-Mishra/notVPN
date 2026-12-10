@@ -67,13 +67,16 @@ func Reciver(cfg *Config) {
 
 func SendResponse(packet []byte, cfg *Config) {
 	conn := cfg.Conn
+	if cfg.ReciverAddr == nil {
+		return
+	}
 	_, err := conn.WriteToUDP(packet, cfg.ReciverAddr)
 	if err != nil {
-		log.Fatal(err)
+		log.Println(err)
 	}
 	defer conn.Close()
 	_, err = conn.Write(packet)
 	if err != nil {
-		log.Fatal(err)
+		log.Println(err)
 	}
 }
