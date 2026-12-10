@@ -51,7 +51,7 @@ func RecivePacket(cfg *Config) {
 	}
 	defer conn.Close()
 
-	buffer := make([]byte, 64000)
+	buffer := make([]byte, 65535)
 	for {
 		n, addr, err := conn.ReadFromUDP(buffer)
 		if err != nil {

@@ -4,19 +4,27 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"sync"
+
+	"github.com/songgao/water"
 )
 
 type Config struct {
-	queue chan ([]byte)
+	queue       chan ([]byte)
+	Ifce        *water.Interface
+	TunnelName  string
+	Conn        *net.UDPConn
+	ReciverAddr *net.UDPAddr
+	mu          sync.Mutex
 }
 
 func GetConfig() *Config {
-	return &Config{
-		queue: make(chan []byte),
+	ifce, err := water.New(water.Config{
+		DeviceType: water.TUN,
+	})
+	if err != nil {
+		log.Fatal(err)
 	}
-}
-
-func Reciver(cfg *Config) {
 	address, err := net.ResolveUDPAddr("udp", ":9434")
 	if err != nil {
 		log.Fatal(err)
@@ -26,23 +34,39 @@ func Reciver(cfg *Config) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer conn.Close()
+
+	return &Config{
+		queue:      make(chan []byte),
+		Ifce:       ifce,
+		TunnelName: ifce.Name(),
+		Conn:       conn,
+	}
+}
+
+func Reciver(cfg *Config) {
+	conn := cfg.Conn
 
 	buffer := make([]byte, 1024)
 	for {
 		n, addr, err := conn.ReadFromUDP(buffer)
+
 		if err != nil {
 			fmt.Printf("Error: %v\n", err)
 			continue
 		}
+
+		cfg.mu.Lock()
+		cfg.ReciverAddr = addr
+		cfg.mu.Unlock()
 
 		fmt.Printf("Received %s from %s\n", string(buffer[:n]), addr)
 		cfg.queue <- buffer[:n]
 	}
 }
 
-func SendResponse(packet []byte) {
-	conn, err := net.Dial("udp", "localhost:4637")
+func SendResponse(packet []byte, cfg *Config) {
+	conn := cfg.Conn
+	_, err := conn.WriteToUDP(packet, cfg.ReciverAddr)
 	if err != nil {
 		log.Fatal(err)
 	}
