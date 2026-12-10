@@ -74,7 +74,6 @@ func SendResponse(packet []byte, cfg *Config) {
 	if err != nil {
 		log.Println(err)
 	}
-	defer conn.Close()
 	_, err = conn.Write(packet)
 	if err != nil {
 		log.Println(err)
