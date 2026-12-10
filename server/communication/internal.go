@@ -5,6 +5,7 @@ import "log"
 func Process(cfg *Config) {
 	for {
 		msg := <-cfg.queue
+		log.Println("Packet in tunnel")
 		_, err := cfg.Ifce.Write(msg)
 		if err != nil {
 			log.Println(err)
