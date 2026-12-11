@@ -100,48 +100,53 @@ func GetConfig() *Config {
 }
 
 func Reciver(cfg *Config) {
+	const TokenSize = 64
+
 	buffer := make([]byte, 65535)
 
 	for {
 		n, addr, err := cfg.Conn.ReadFromUDP(buffer)
 		if err != nil {
 			log.Println(err)
+			return
+		}
+		if n < TokenSize+20 {
 			continue
 		}
-		if n < 20 || buffer[0]>>4 != 4 {
+
+		token := string(buffer[:TokenSize])
+		packet := buffer[TokenSize:n]
+
+		if packet[0]>>4 != 4 {
 			continue
 		}
-		token := string(buffer[:64])
-		packet := make([]byte, n)
-		copy(packet, buffer[64:n])
 
-		log.Printf(
-			"Received %d bytes from %s",
-			n, addr,
-		)
-
-		srcPvt := net.IPv4(buffer[12], buffer[13], buffer[14], buffer[15]).String()
+		srcPvt := net.IP(packet[12:16]).String()
+		clientIP := addr.IP.String()
 
 		cfg.Mu.Lock()
-		log.Printf("Client IP: %s, Assigned Private IP: %s\n", addr.IP.String(), srcPvt)
-		assigned, ok := cfg.ClientToPvt[addr.IP.String()]
-		if !ok || assigned != srcPvt || cfg.ClientConfigs[addr.IP.String()].Token != token {
-			cfg.Mu.Unlock()
-			continue
-		}
 
-		if cfg.ReciverAddr[srcPvt] == nil && token == cfg.ClientConfigs[addr.IP.String()].Token {
-			cfg.ReciverAddr[srcPvt] = addr
-		} else {
+		assigned, exists := cfg.ClientToPvt[clientIP]
+		client, clientExists := cfg.ClientConfigs[clientIP]
+
+		if !exists || !clientExists ||
+			assigned != srcPvt || client.Token != token {
+
 			cfg.Mu.Unlock()
+			log.Println("Unauthorized packet from:", addr)
 			continue
 		}
+		cfg.ReciverAddr[srcPvt] = addr
+
 		cfg.Mu.Unlock()
 
 		_, err = cfg.Ifce.Write(packet)
 		if err != nil {
-			log.Println(err)
+			log.Println("TUN write error:", err)
+			continue
 		}
+
+		log.Printf("Forwarded %d bytes from %s", len(packet), srcPvt)
 	}
 }
 
