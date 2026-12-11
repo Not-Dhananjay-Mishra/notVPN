@@ -57,10 +57,6 @@ func Handler(cfg *communication.Config) {
 			return res.JSON(401, map[string]string{"error": "unauthorized"})
 		}
 
-		if cfg.ClientToPvt[ip] != privateIP {
-			return res.JSON(400, map[string]string{"error": "private_ip does not match the client's assigned private IP"})
-		}
-
 		if _, exists := cfg.ReciverAddr[privateIP]; !exists {
 			return res.JSON(404, map[string]string{"error": "private_ip not found"})
 		}

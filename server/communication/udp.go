@@ -108,6 +108,12 @@ func Reciver(cfg *Config) {
 			log.Println(err)
 			return
 		}
+
+		if n == 1 {
+			cfg.Conn.WriteToUDP(buffer[:n], addr)
+			continue
+		}
+
 		if n < TokenSize+20 {
 			continue
 		}
@@ -115,6 +121,7 @@ func Reciver(cfg *Config) {
 		token := string(buffer[:TokenSize])
 		packet := buffer[TokenSize:n]
 
+		// TODO: Add support for IPv6 packets
 		if packet[0]>>4 != 4 {
 			continue
 		}
