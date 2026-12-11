@@ -46,12 +46,10 @@ func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, error) {
 			PublicIP:  Clientip,
 			Token:     tkn,
 		}
-		cfg.ClientConfigs[Clientip] = config
+		cfg.ClientConfigs[tkn] = config
 		return "10.4.0.2", tkn, nil
 	}
-	if pvt, ok := cfg.ClientToPvt[Clientip]; ok {
-		return pvt, cfg.ClientConfigs[Clientip].Token, nil
-	}
+
 	for i := 2; i < 255; i++ {
 		ip := "10.4.0." + strconv.Itoa(i)
 		if _, exists := cfg.ReciverAddr[ip]; !exists {
@@ -63,7 +61,7 @@ func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, error) {
 				PublicIP:  Clientip,
 				Token:     tkn,
 			}
-			cfg.ClientConfigs[Clientip] = config
+			cfg.ClientConfigs[tkn] = config
 			return ip, tkn, nil
 		}
 	}
