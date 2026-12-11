@@ -22,9 +22,13 @@ func Handler(cfg *communication.Config) {
 	})
 
 	app.GET("/private-ip", func(req *notnet.Request, res *notnet.Response) error {
-		ip := req.HTTPRequest.RemoteAddr
+		host, _, err := net.SplitHostPort(req.HTTPRequest.RemoteAddr)
+		if err != nil {
+			host = req.HTTPRequest.RemoteAddr
+		}
+		clientip := host
 		cfg.Mu.Lock()
-		ip, err := communication.GeneratePrivateIP(cfg, ip)
+		ip, err := communication.GeneratePrivateIP(cfg, clientip)
 		cfg.Mu.Unlock()
 		if err != nil {
 			return res.JSON(400, map[string]string{"error": err.Error()})
@@ -37,7 +41,6 @@ func Handler(cfg *communication.Config) {
 		privateIP := req.Query("private_ip")
 		host, _, err := net.SplitHostPort(req.HTTPRequest.RemoteAddr)
 		if err != nil {
-			// RemoteAddr had no port (rare); fall back to the raw value
 			host = req.HTTPRequest.RemoteAddr
 		}
 		ip := host
