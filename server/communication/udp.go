@@ -93,7 +93,7 @@ func Reciver(cfg *Config) {
 		srcPvt := net.IPv4(buffer[12], buffer[13], buffer[14], buffer[15]).String()
 
 		cfg.Mu.Lock()
-		log.Printf("Client IP: %s, Assigned Private IP: %s\n", addr.IP.String(), srcPvt)
+		log.Printf("Client IP: %s, Assigned Private IP: %s\n, map: %+v", addr.IP.String(), srcPvt, cfg.ClientToPvt[addr.IP.String()])
 		assigned, ok := cfg.ClientToPvt[addr.IP.String()]
 		if !ok || assigned != srcPvt {
 			cfg.Mu.Unlock()
