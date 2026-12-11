@@ -16,6 +16,7 @@ type Config struct {
 	Conn       *net.UDPConn
 	ServerIP   string
 	PrivateIP  string
+	Token      string
 }
 
 func GetConfig() *Config {
@@ -28,7 +29,7 @@ func GetConfig() *Config {
 	if serverIP == "" {
 		log.Fatal("SERVER_IP environment variable is not set")
 	}
-	privateIP := api.GetPrivateIP(serverIP)
+	privateIP, token := api.GetPrivateIP(serverIP)
 	ifce, err := water.New(water.Config{
 		DeviceType: water.TUN,
 	})
@@ -58,17 +59,19 @@ func GetConfig() *Config {
 		Conn:       conn,
 		ServerIP:   serverIP,
 		PrivateIP:  privateIP,
+		Token:      token,
 	}
 }
 
 func SendPacket(packet []byte, cfg *Config) {
-	n, err := cfg.Conn.Write(packet)
-	if err != nil {
-		log.Println("UDP write error:", err)
-		return
-	}
+	payload := make([]byte, len(cfg.Token)+len(packet))
 
-	log.Printf("Sent %d bytes to server", n)
+	copy(payload, cfg.Token)
+	copy(payload[len(cfg.Token):], packet)
+
+	if _, err := cfg.Conn.Write(payload); err != nil {
+		log.Println("UDP write error:", err)
+	}
 }
 
 func RecivePacket(cfg *Config) {
