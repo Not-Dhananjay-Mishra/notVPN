@@ -21,6 +21,7 @@ type Config struct {
 }
 
 func GeneratePrivateIP(cfg *Config, Clientip string) (string, error) {
+	log.Printf("Clinet IP: %s Requested", Clientip)
 	if len(cfg.ReciverAddr) == 0 {
 		cfg.ReciverAddr["10.4.0.2"] = nil
 		cfg.ClientToPvt[Clientip] = "10.4.0.2"
@@ -93,7 +94,7 @@ func Reciver(cfg *Config) {
 		srcPvt := net.IPv4(buffer[12], buffer[13], buffer[14], buffer[15]).String()
 
 		cfg.Mu.Lock()
-		log.Printf("Client IP: %s, Assigned Private IP: %s\n, map: %+v", addr.IP.String(), srcPvt, cfg.ClientToPvt[addr.IP.String()])
+		log.Printf("Client IP: %s, Assigned Private IP: %s\n, map: %s", addr.IP.String(), srcPvt, cfg.ClientToPvt[addr.IP.String()])
 		assigned, ok := cfg.ClientToPvt[addr.IP.String()]
 		if !ok || assigned != srcPvt {
 			cfg.Mu.Unlock()
