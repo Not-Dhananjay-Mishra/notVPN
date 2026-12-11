@@ -68,7 +68,7 @@ func main() {
 
 func stop(cfg *communication.Config) {
 	cmd.StopClient(cfg.PrivateIP, cfg.TunnelName, cfg.ServerIP)
-	api.DeletePrivateIP(cfg.ServerIP, cfg.PrivateIP)
+	api.DeletePrivateIP(cfg.ServerIP, cfg.PrivateIP, cfg.Token)
 	cfg.Conn.Close()
 	cfg.Ifce.Close()
 }

@@ -122,20 +122,16 @@ func Reciver(cfg *Config) {
 		}
 
 		srcPvt := net.IP(packet[12:16]).String()
-		clientIP := addr.IP.String()
 
 		cfg.Mu.Lock()
 
-		assigned, exists := cfg.ClientToPvt[clientIP]
-		client, clientExists := cfg.ClientConfigs[clientIP]
+		client, exists := cfg.ClientConfigs[token]
 
-		if !exists || !clientExists ||
-			assigned != srcPvt || client.Token != token {
-
+		if !exists || client == nil || client.PrivateIP != srcPvt {
 			cfg.Mu.Unlock()
-			log.Println("Unauthorized packet from:", addr)
 			continue
 		}
+
 		cfg.ReciverAddr[srcPvt] = addr
 
 		cfg.Mu.Unlock()

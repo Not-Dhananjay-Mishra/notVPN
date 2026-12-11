@@ -30,11 +30,11 @@ func GetPrivateIP(serverIP string) (string, string) {
 	return privateIPResponse.PrivateIP, privateIPResponse.Token
 }
 
-func DeletePrivateIP(serverIP, privateIP string) {
+func DeletePrivateIP(serverIP, privateIP, token string) {
 	httpClient := &http.Client{
 		Timeout: 10 * time.Second,
 	}
-	req, err := http.NewRequest("DELETE", "http://"+serverIP+":8080/disconnect?private_ip="+privateIP, nil)
+	req, err := http.NewRequest("DELETE", "http://"+serverIP+":8080/disconnect?private_ip="+privateIP+"&token="+token, nil)
 	if err != nil {
 		return
 	}

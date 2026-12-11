@@ -40,6 +40,7 @@ func Handler(cfg *communication.Config) {
 
 	app.DELETE("/disconnect", func(req *notnet.Request, res *notnet.Response) error {
 		privateIP := req.Query("private_ip")
+		tkn := req.Query("token")
 		host, _, err := net.SplitHostPort(req.HTTPRequest.RemoteAddr)
 		if err != nil {
 			host = req.HTTPRequest.RemoteAddr
@@ -52,6 +53,9 @@ func Handler(cfg *communication.Config) {
 
 		cfg.Mu.Lock()
 		defer cfg.Mu.Unlock()
+		if clientConfig, exists := cfg.ClientConfigs[ip]; !exists || clientConfig.Token != tkn {
+			return res.JSON(401, map[string]string{"error": "unauthorized"})
+		}
 
 		if cfg.ClientToPvt[ip] != privateIP {
 			return res.JSON(400, map[string]string{"error": "private_ip does not match the client's assigned private IP"})
