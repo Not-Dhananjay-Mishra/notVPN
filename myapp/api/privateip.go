@@ -57,7 +57,7 @@ func GetEncryptionKey(serverIP, token string) (string, error) {
 	}
 	defer resp.Body.Close()
 	var encryptionKeyResponse struct {
-		Key string `json:"key"`
+		Key string `json:"encryption_key"`
 	}
 	json.NewDecoder(resp.Body).Decode(&encryptionKeyResponse)
 	return encryptionKeyResponse.Key, nil

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net"
+	"sync/atomic"
 
 	"golang.org/x/crypto/chacha20poly1305"
 
@@ -21,6 +22,7 @@ type Config struct {
 	PrivateIP     string
 	Token         string
 	EncryptionKey string
+	Counter       atomic.Uint64
 }
 
 func GetConfig(serverIP string) *Config {
@@ -108,16 +110,26 @@ func EncryptPacket(packet []byte, token, keyHex string, counter uint32) ([]byte,
 }
 
 func SendPacket(packet []byte, cfg *Config) {
-	payload, err := EncryptPacket(packet, cfg.Token, cfg.EncryptionKey, 0)
+	counter := cfg.Counter.Add(1)
+
+	if counter >= 1<<32 {
+		log.Println("Session expired: reconnect required")
+		return
+	}
+
+	payload, err := EncryptPacket(
+		packet,
+		cfg.Token,
+		cfg.EncryptionKey,
+		uint32(counter),
+	)
+
 	if err != nil {
 		log.Println("Encryption error:", err)
 		return
 	}
-	encryptedPayload := make([]byte, len(payload))
 
-	copy(encryptedPayload, payload)
-
-	if _, err := cfg.Conn.Write(encryptedPayload); err != nil {
+	if _, err := cfg.Conn.Write(payload); err != nil {
 		log.Println("UDP write error:", err)
 	}
 }
