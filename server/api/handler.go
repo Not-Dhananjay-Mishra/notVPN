@@ -2,6 +2,7 @@ package api
 
 import (
 	"log"
+	"net"
 	"server/communication"
 
 	"github.com/nottechdm/notnet/pkg/notnet"
@@ -34,7 +35,12 @@ func Handler(cfg *communication.Config) {
 
 	app.DELETE("/disconnect", func(req *notnet.Request, res *notnet.Response) error {
 		privateIP := req.Query("private_ip")
-		ip := req.HTTPRequest.RemoteAddr
+		host, _, err := net.SplitHostPort(req.HTTPRequest.RemoteAddr)
+		if err != nil {
+			// RemoteAddr had no port (rare); fall back to the raw value
+			host = req.HTTPRequest.RemoteAddr
+		}
+		ip := host
 
 		if privateIP == "" {
 			return res.JSON(400, map[string]string{"error": "private_ip query parameter is required"})
