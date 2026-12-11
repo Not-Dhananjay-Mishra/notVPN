@@ -53,7 +53,7 @@ func Handler(cfg *communication.Config) {
 
 		cfg.Mu.Lock()
 		defer cfg.Mu.Unlock()
-		if clientConfig, exists := cfg.ClientConfigs[ip]; !exists || clientConfig.Token != tkn {
+		if clientConfig, exists := cfg.ClientConfigs[tkn]; !exists || clientConfig.Token != tkn {
 			return res.JSON(401, map[string]string{"error": "unauthorized"})
 		}
 
@@ -66,7 +66,7 @@ func Handler(cfg *communication.Config) {
 		}
 		delete(cfg.ReciverAddr, privateIP)
 		delete(cfg.ClientToPvt, ip)
-		delete(cfg.ClientConfigs, ip)
+		delete(cfg.ClientConfigs, tkn)
 		log.Printf("Disconnected client with private IP: %s\n", privateIP)
 		return res.JSON(200, map[string]string{"message": "disconnected"})
 	})
