@@ -10,6 +10,7 @@ import (
 
 type PrivateIPResponse struct {
 	PrivateIP string `json:"private_ip"`
+	Token     string `json:"token"`
 }
 
 func Handler(cfg *communication.Config) {
@@ -28,13 +29,13 @@ func Handler(cfg *communication.Config) {
 		}
 		clientip := host
 		cfg.Mu.Lock()
-		ip, err := communication.GeneratePrivateIP(cfg, clientip)
+		ip, tkn, err := communication.GeneratePrivateIP(cfg, clientip)
 		cfg.Mu.Unlock()
 		if err != nil {
 			return res.JSON(400, map[string]string{"error": err.Error()})
 		}
 
-		return res.JSON(200, PrivateIPResponse{PrivateIP: ip})
+		return res.JSON(200, PrivateIPResponse{PrivateIP: ip, Token: tkn})
 	})
 
 	app.DELETE("/disconnect", func(req *notnet.Request, res *notnet.Response) error {
@@ -61,6 +62,7 @@ func Handler(cfg *communication.Config) {
 		}
 		delete(cfg.ReciverAddr, privateIP)
 		delete(cfg.ClientToPvt, ip)
+		delete(cfg.ClientConfigs, ip)
 		log.Printf("Disconnected client with private IP: %s\n", privateIP)
 		return res.JSON(200, map[string]string{"message": "disconnected"})
 	})

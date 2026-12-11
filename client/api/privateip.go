@@ -8,32 +8,33 @@ import (
 
 type PrivateIPResponse struct {
 	PrivateIP string `json:"private_ip"`
+	Token     string `json:"token"`
 }
 
-func GetPrivateIP(serverIP string) string {
+func GetPrivateIP(serverIP string) (string, string) {
 	httpClient := &http.Client{
 		Timeout: 10 * time.Second,
 	}
 	req, err := http.NewRequest("GET", "http://"+serverIP+":8080/private-ip", nil)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	defer resp.Body.Close()
 	var privateIPResponse PrivateIPResponse
 	json.NewDecoder(resp.Body).Decode(&privateIPResponse)
-	return privateIPResponse.PrivateIP
+	return privateIPResponse.PrivateIP, privateIPResponse.Token
 }
 
 func DeletePrivateIP(serverIP, privateIP string) {
 	httpClient := &http.Client{
 		Timeout: 10 * time.Second,
 	}
-	req, err := http.NewRequest("DELETE", "http://"+serverIP+":8080/disconnect/?private_ip="+privateIP, nil)
+	req, err := http.NewRequest("DELETE", "http://"+serverIP+":8080/disconnect?private_ip="+privateIP, nil)
 	if err != nil {
 		return
 	}

@@ -1,6 +1,8 @@
 package communication
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log"
 	"net"
@@ -10,35 +12,63 @@ import (
 	"github.com/songgao/water"
 )
 
-type Config struct {
-	Ifce        *water.Interface
-	TunnelName  string
-	Conn        *net.UDPConn
-	ReciverAddr map[string]*net.UDPAddr
-	ClientToPvt map[string]string
-	Mu          sync.RWMutex
+type ClientConfig struct {
+	PrivateIP string
+	PublicIP  string
+	Token     string
 }
 
-func GeneratePrivateIP(cfg *Config, Clientip string) (string, error) {
+type Config struct {
+	Ifce          *water.Interface
+	TunnelName    string
+	Conn          *net.UDPConn
+	ReciverAddr   map[string]*net.UDPAddr
+	ClientToPvt   map[string]string
+	ClientConfigs map[string]*ClientConfig
+	Mu            sync.RWMutex
+}
+
+func GetToken(clientIP string, privateIP string) string {
+	var token [32]byte
+	rand.Read(token[:])
+
+	return hex.EncodeToString(token[:])
+}
+
+func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, error) {
 	log.Printf("Clinet IP: %s Requested", Clientip)
 	if len(cfg.ReciverAddr) == 0 {
 		cfg.ReciverAddr["10.4.0.2"] = nil
 		cfg.ClientToPvt[Clientip] = "10.4.0.2"
-		return "10.4.0.2", nil
+		tkn := GetToken(Clientip, "10.4.0.2")
+		config := &ClientConfig{
+			PrivateIP: "10.4.0.2",
+			PublicIP:  Clientip,
+			Token:     tkn,
+		}
+		cfg.ClientConfigs[Clientip] = config
+		return "10.4.0.2", tkn, nil
 	}
 	if pvt, ok := cfg.ClientToPvt[Clientip]; ok {
-		return pvt, nil
+		return pvt, cfg.ClientConfigs[Clientip].Token, nil
 	}
 	for i := 2; i < 255; i++ {
 		ip := "10.4.0." + strconv.Itoa(i)
 		if _, exists := cfg.ReciverAddr[ip]; !exists {
 			cfg.ReciverAddr[ip] = nil
 			cfg.ClientToPvt[Clientip] = ip
-			return ip, nil
+			tkn := GetToken(Clientip, ip)
+			config := &ClientConfig{
+				PrivateIP: ip,
+				PublicIP:  Clientip,
+				Token:     tkn,
+			}
+			cfg.ClientConfigs[Clientip] = config
+			return ip, tkn, nil
 		}
 	}
 
-	return "", errors.New("no available private IPs")
+	return "", "", errors.New("no available private IPs")
 }
 
 func GetConfig() *Config {
@@ -60,11 +90,12 @@ func GetConfig() *Config {
 	}
 
 	return &Config{
-		Ifce:        ifce,
-		TunnelName:  ifce.Name(),
-		Conn:        conn,
-		ReciverAddr: make(map[string]*net.UDPAddr),
-		ClientToPvt: make(map[string]string),
+		Ifce:          ifce,
+		TunnelName:    ifce.Name(),
+		Conn:          conn,
+		ReciverAddr:   make(map[string]*net.UDPAddr),
+		ClientToPvt:   make(map[string]string),
+		ClientConfigs: make(map[string]*ClientConfig),
 	}
 }
 
@@ -80,9 +111,9 @@ func Reciver(cfg *Config) {
 		if n < 20 || buffer[0]>>4 != 4 {
 			continue
 		}
-
+		token := string(buffer[:64])
 		packet := make([]byte, n)
-		copy(packet, buffer[:n])
+		copy(packet, buffer[64:n])
 
 		log.Printf(
 			"Received %d bytes from %s",
@@ -94,11 +125,17 @@ func Reciver(cfg *Config) {
 		cfg.Mu.Lock()
 		log.Printf("Client IP: %s, Assigned Private IP: %s\n", addr.IP.String(), srcPvt)
 		assigned, ok := cfg.ClientToPvt[addr.IP.String()]
-		if !ok || assigned != srcPvt {
+		if !ok || assigned != srcPvt || cfg.ClientConfigs[addr.IP.String()].Token != token {
 			cfg.Mu.Unlock()
 			continue
 		}
-		cfg.ReciverAddr[srcPvt] = addr
+
+		if cfg.ReciverAddr[srcPvt] == nil && token == cfg.ClientConfigs[addr.IP.String()].Token {
+			cfg.ReciverAddr[srcPvt] = addr
+		} else {
+			cfg.Mu.Unlock()
+			continue
+		}
 		cfg.Mu.Unlock()
 
 		_, err = cfg.Ifce.Write(packet)
