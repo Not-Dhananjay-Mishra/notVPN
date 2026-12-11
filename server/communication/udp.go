@@ -9,13 +9,16 @@ import (
 	"strconv"
 	"sync"
 
+	"golang.org/x/crypto/chacha20poly1305"
+
 	"github.com/songgao/water"
 )
 
 type ClientConfig struct {
-	PrivateIP string
-	PublicIP  string
-	Token     string
+	EncryptionSalt string
+	PrivateIP      string
+	PublicIP       string
+	Token          string
 }
 
 type Config struct {
@@ -25,14 +28,93 @@ type Config struct {
 	ReciverAddr   map[string]*net.UDPAddr
 	ClientToPvt   map[string]string
 	ClientConfigs map[string]*ClientConfig
-	Mu            sync.RWMutex
+
+	Mu sync.RWMutex
 }
 
 func GetToken(clientIP string, privateIP string) string {
-	var token [32]byte
+	var token [16]byte
 	rand.Read(token[:])
 
 	return hex.EncodeToString(token[:])
+}
+
+func generateSalt() string {
+	var salt [64]byte
+	rand.Read(salt[:])
+
+	return hex.EncodeToString(salt[:])
+}
+
+const (
+	HeaderSize      = 21
+	TokenSize       = 16
+	ProtocolVersion = 1
+)
+
+func DecryptPacket(packet []byte, keyHex string) ([]byte, error) {
+	if len(packet) < HeaderSize+chacha20poly1305.Overhead {
+		return nil, errors.New("invalid packet size")
+	}
+
+	key, err := hex.DecodeString(keyHex)
+	if err != nil {
+		return nil, err
+	}
+
+	aead, err := chacha20poly1305.New(key)
+	if err != nil {
+		return nil, err
+	}
+
+	header := packet[:HeaderSize]
+	ciphertext := packet[HeaderSize:]
+
+	// 8 zero bytes + 4-byte packet counter.
+	var nonce [12]byte
+	copy(nonce[8:], header[17:21])
+
+	return aead.Open(
+		nil,
+		nonce[:],
+		ciphertext,
+		header,
+	)
+}
+
+func Split(data []byte, cfg *Config) (int, string, []byte, error) {
+	if len(data) < HeaderSize+chacha20poly1305.Overhead {
+		return 0, "", nil, errors.New("data too short")
+	}
+
+	version := int(data[0])
+
+	if version != ProtocolVersion {
+		return 0, "", nil, errors.New("unsupported version")
+	}
+
+	// Convert 16 raw bytes into the 32-character hex map key.
+	token := hex.EncodeToString(data[1:17])
+
+	cfg.Mu.RLock()
+
+	client, exists := cfg.ClientConfigs[token]
+
+	if !exists || client == nil {
+		cfg.Mu.RUnlock()
+		return 0, "", nil, errors.New("invalid session")
+	}
+
+	key := client.EncryptionSalt
+
+	cfg.Mu.RUnlock()
+
+	payload, err := DecryptPacket(data, key)
+	if err != nil {
+		return 0, "", nil, err
+	}
+
+	return version, token, payload, nil
 }
 
 func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, error) {
@@ -40,11 +122,13 @@ func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, error) {
 	if len(cfg.ReciverAddr) == 0 {
 		cfg.ReciverAddr["10.4.0.2"] = nil
 		cfg.ClientToPvt[Clientip] = "10.4.0.2"
+		salt := generateSalt()
 		tkn := GetToken(Clientip, "10.4.0.2")
 		config := &ClientConfig{
-			PrivateIP: "10.4.0.2",
-			PublicIP:  Clientip,
-			Token:     tkn,
+			PrivateIP:      "10.4.0.2",
+			PublicIP:       Clientip,
+			Token:          tkn,
+			EncryptionSalt: salt,
 		}
 		cfg.ClientConfigs[tkn] = config
 		return "10.4.0.2", tkn, nil
@@ -56,10 +140,12 @@ func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, error) {
 			cfg.ReciverAddr[ip] = nil
 			cfg.ClientToPvt[Clientip] = ip
 			tkn := GetToken(Clientip, ip)
+			salt := generateSalt()
 			config := &ClientConfig{
-				PrivateIP: ip,
-				PublicIP:  Clientip,
-				Token:     tkn,
+				PrivateIP:      ip,
+				PublicIP:       Clientip,
+				Token:          tkn,
+				EncryptionSalt: salt,
 			}
 			cfg.ClientConfigs[tkn] = config
 			return ip, tkn, nil
@@ -147,7 +233,7 @@ func Reciver(cfg *Config) {
 			continue
 		}
 
-		log.Printf("Forwarded %d bytes from %s", len(packet), srcPvt)
+		// log.Printf("Forwarded %d bytes from %s", len(packet), srcPvt)
 	}
 }
 
@@ -161,11 +247,11 @@ func SendResponse(packet []byte, cfg *Config) {
 		return
 	}
 
-	n, err := cfg.Conn.WriteToUDP(packet, addr)
+	_, err := cfg.Conn.WriteToUDP(packet, addr)
 	if err != nil {
 		log.Println(err)
 		return
 	}
 
-	log.Printf("Sent %d bytes to %s", n, addr)
+	// log.Printf("Sent %d bytes to %s", n, addr)
 }

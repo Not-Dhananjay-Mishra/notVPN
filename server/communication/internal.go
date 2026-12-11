@@ -9,7 +9,7 @@ func ReadInTunnel(cfg *Config) {
 		if err != nil {
 			log.Fatal(err)
 		}
-		log.Println("Response received")
+		// log.Println("Response received")
 		// log.Printf("Response received: %x\n", buf[:n])
 		SendResponse(buf[:n], cfg)
 	}

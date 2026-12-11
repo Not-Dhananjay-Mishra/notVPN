@@ -41,3 +41,24 @@ func DeletePrivateIP(serverIP, privateIP, token string) {
 
 	httpClient.Do(req)
 }
+
+func GetEncryptionKey(serverIP, token string) (string, error) {
+	httpClient := &http.Client{
+		Timeout: 10 * time.Second,
+	}
+	req, err := http.NewRequest("GET", "http://"+serverIP+":8080/encryption-key?token="+token, nil)
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var encryptionKeyResponse struct {
+		Key string `json:"key"`
+	}
+	json.NewDecoder(resp.Body).Decode(&encryptionKeyResponse)
+	return encryptionKeyResponse.Key, nil
+}

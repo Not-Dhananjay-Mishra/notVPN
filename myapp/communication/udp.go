@@ -2,32 +2,41 @@ package communication
 
 import (
 	"changeme/api"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
 	"log"
 	"net"
+
+	"golang.org/x/crypto/chacha20poly1305"
 
 	"github.com/songgao/water"
 )
 
 type Config struct {
-	Ifce       *water.Interface
-	TunnelName string
-	Conn       *net.UDPConn
-	ServerIP   string
-	PrivateIP  string
-	Token      string
+	Ifce          *water.Interface
+	TunnelName    string
+	Conn          *net.UDPConn
+	ServerIP      string
+	PrivateIP     string
+	Token         string
+	EncryptionKey string
 }
 
 func GetConfig(serverIP string) *Config {
-
 	if serverIP == "" {
-		log.Printf("SERVER_IP environment variable is not set")
+		log.Println("SERVER_IP environment variable is not set")
 	}
 	privateIP, token := api.GetPrivateIP(serverIP)
+	encryptionKey, err := api.GetEncryptionKey(serverIP, token)
+	if err != nil {
+		log.Println("Error getting encryption key:", err)
+	}
 	ifce, err := water.New(water.Config{
 		DeviceType: water.TUN,
 	})
 	if err != nil {
-		log.Printf("Error creating TUN interface: %v", err)
+		log.Println("Error creating TUN interface:", err)
 	}
 
 	address, err := net.ResolveUDPAddr(
@@ -35,34 +44,80 @@ func GetConfig(serverIP string) *Config {
 		serverIP+":9434",
 	)
 	if err != nil {
-		log.Printf("Error resolving UDP address: %v", err)
+		log.Println("Error resolving UDP address:", err)
 	}
 
 	conn, err := net.DialUDP("udp", nil, address)
 	if err != nil {
-		log.Printf("Error dialing UDP: %v", err)
+		log.Println("Error dialing UDP:", err)
 	}
 
 	log.Println("Local UDP address:", conn.LocalAddr())
 	log.Println("Server UDP address:", conn.RemoteAddr())
 
 	return &Config{
-		Ifce:       ifce,
-		TunnelName: ifce.Name(),
-		Conn:       conn,
-		ServerIP:   serverIP,
-		PrivateIP:  privateIP,
-		Token:      token,
+		Ifce:          ifce,
+		TunnelName:    ifce.Name(),
+		Conn:          conn,
+		ServerIP:      serverIP,
+		PrivateIP:     privateIP,
+		Token:         token,
+		EncryptionKey: encryptionKey,
 	}
 }
 
+const (
+	HeaderSize      = 21
+	TokenSize       = 16
+	ProtocolVersion = 1
+)
+
+func EncryptPacket(packet []byte, token, keyHex string, counter uint32) ([]byte, error) {
+	key, err := hex.DecodeString(keyHex)
+	if err != nil {
+		return nil, err
+	}
+
+	tokenBytes, err := hex.DecodeString(token)
+	if err != nil || len(tokenBytes) != TokenSize {
+		return nil, errors.New("invalid session ID")
+	}
+
+	aead, err := chacha20poly1305.New(key)
+	if err != nil {
+		return nil, err
+	}
+
+	header := make([]byte, HeaderSize)
+
+	header[0] = ProtocolVersion
+
+	copy(header[1:17], tokenBytes)
+
+	binary.BigEndian.PutUint32(header[17:21], counter)
+
+	var nonce [12]byte
+	copy(nonce[8:], header[17:21])
+
+	return aead.Seal(
+		header,
+		nonce[:],
+		packet,
+		header,
+	), nil
+}
+
 func SendPacket(packet []byte, cfg *Config) {
-	payload := make([]byte, len(cfg.Token)+len(packet))
+	payload, err := EncryptPacket(packet, cfg.Token, cfg.EncryptionKey, 0)
+	if err != nil {
+		log.Println("Encryption error:", err)
+		return
+	}
+	encryptedPayload := make([]byte, len(payload))
 
-	copy(payload, cfg.Token)
-	copy(payload[len(cfg.Token):], packet)
+	copy(encryptedPayload, payload)
 
-	if _, err := cfg.Conn.Write(payload); err != nil {
+	if _, err := cfg.Conn.Write(encryptedPayload); err != nil {
 		log.Println("UDP write error:", err)
 	}
 }

@@ -67,6 +67,19 @@ func Handler(cfg *communication.Config) {
 		return res.JSON(200, map[string]string{"message": "disconnected"})
 	})
 
+	app.GET("/encryption-key", func(req *notnet.Request, res *notnet.Response) error {
+		tkn := req.Query("token")
+		cfg.Mu.RLock()
+		clientConfig, exists := cfg.ClientConfigs[tkn]
+		cfg.Mu.RUnlock()
+
+		if !exists || clientConfig.Token != tkn {
+			return res.JSON(401, map[string]string{"error": "unauthorized"})
+		}
+
+		return res.JSON(200, map[string]string{"encryption_key": clientConfig.EncryptionSalt})
+	})
+
 	log.Println("Server running on :8080")
 	log.Fatal(app.Listen(":8080"))
 }
