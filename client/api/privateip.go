@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 )
 
 type PrivateIPResponse struct {
@@ -10,7 +11,9 @@ type PrivateIPResponse struct {
 }
 
 func GetPrivateIP(serverIP string) string {
-	httpClient := &http.Client{}
+	httpClient := &http.Client{
+		Timeout: 10 * time.Second,
+	}
 	req, err := http.NewRequest("GET", "http://"+serverIP+":8080/private-ip", nil)
 	if err != nil {
 		return ""
@@ -24,4 +27,16 @@ func GetPrivateIP(serverIP string) string {
 	var privateIPResponse PrivateIPResponse
 	json.NewDecoder(resp.Body).Decode(&privateIPResponse)
 	return privateIPResponse.PrivateIP
+}
+
+func DeletePrivateIP(serverIP, privateIP string) {
+	httpClient := &http.Client{
+		Timeout: 10 * time.Second,
+	}
+	req, err := http.NewRequest("DELETE", "http://"+serverIP+":8080/disconnect/?private_ip="+privateIP, nil)
+	if err != nil {
+		return
+	}
+
+	httpClient.Do(req)
 }

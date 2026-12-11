@@ -21,27 +21,37 @@ func Handler(cfg *communication.Config) {
 	})
 
 	app.GET("/private-ip", func(req *notnet.Request, res *notnet.Response) error {
+		ip := req.HTTPRequest.RemoteAddr
 		cfg.Mu.Lock()
-		ip, err := communication.GeneratePrivateIP(cfg)
+		ip, err := communication.GeneratePrivateIP(cfg, ip)
+		cfg.Mu.Unlock()
 		if err != nil {
 			return res.JSON(400, map[string]string{"error": err.Error()})
 		}
-		cfg.Mu.Unlock()
+
 		return res.JSON(200, PrivateIPResponse{PrivateIP: ip})
 	})
 
 	app.DELETE("/disconnect", func(req *notnet.Request, res *notnet.Response) error {
 		privateIP := req.Query("private_ip")
+		ip := req.HTTPRequest.RemoteAddr
+
 		if privateIP == "" {
 			return res.JSON(400, map[string]string{"error": "private_ip query parameter is required"})
 		}
 
 		cfg.Mu.Lock()
 		defer cfg.Mu.Unlock()
+
+		if cfg.ClientToPvt[ip] != privateIP {
+			return res.JSON(400, map[string]string{"error": "private_ip does not match the client's assigned private IP"})
+		}
+
 		if _, exists := cfg.ReciverAddr[privateIP]; !exists {
 			return res.JSON(404, map[string]string{"error": "private_ip not found"})
 		}
 		delete(cfg.ReciverAddr, privateIP)
+		delete(cfg.ClientToPvt, ip)
 		log.Printf("Disconnected client with private IP: %s\n", privateIP)
 		return res.JSON(200, map[string]string{"message": "disconnected"})
 	})

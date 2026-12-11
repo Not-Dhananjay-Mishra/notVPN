@@ -16,18 +16,24 @@ type Config struct {
 	TunnelName  string
 	Conn        *net.UDPConn
 	ReciverAddr map[string]*net.UDPAddr
+	ClientToPvt map[string]string
 	Mu          sync.RWMutex
 }
 
-func GeneratePrivateIP(cfg *Config) (string, error) {
+func GeneratePrivateIP(cfg *Config, Clientip string) (string, error) {
 	if len(cfg.ReciverAddr) == 0 {
 		cfg.ReciverAddr["10.4.0.2"] = nil
+		cfg.ClientToPvt[Clientip] = "10.4.0.2"
 		return "10.4.0.2", nil
+	}
+	if pvt, ok := cfg.ClientToPvt[Clientip]; ok {
+		return pvt, nil
 	}
 	for i := 2; i < 255; i++ {
 		ip := "10.4.0." + strconv.Itoa(i)
 		if _, exists := cfg.ReciverAddr[ip]; !exists {
 			cfg.ReciverAddr[ip] = nil
+			cfg.ClientToPvt[Clientip] = ip
 			return ip, nil
 		}
 	}
@@ -59,6 +65,7 @@ func GetConfig() *Config {
 		TunnelName:  ifce.Name(),
 		Conn:        conn,
 		ReciverAddr: make(map[string]*net.UDPAddr),
+		ClientToPvt: make(map[string]string),
 	}
 }
 
@@ -71,8 +78,9 @@ func Reciver(cfg *Config) {
 			log.Println(err)
 			continue
 		}
-
-		privateIp := net.IPv4(buffer[12], buffer[13], buffer[14], buffer[15]).String()
+		if n < 20 || buffer[0]>>4 != 4 {
+			continue
+		}
 
 		packet := make([]byte, n)
 		copy(packet, buffer[:n])
@@ -82,11 +90,16 @@ func Reciver(cfg *Config) {
 			n, addr,
 		)
 
-		if cfg.ReciverAddr[privateIp] == nil {
-			cfg.Mu.Lock()
-			cfg.ReciverAddr[privateIp] = addr
+		srcPvt := net.IPv4(buffer[12], buffer[13], buffer[14], buffer[15]).String()
+
+		cfg.Mu.Lock()
+		assigned, ok := cfg.ClientToPvt[addr.IP.String()]
+		if !ok || assigned != srcPvt {
 			cfg.Mu.Unlock()
+			continue
 		}
+		cfg.ReciverAddr[srcPvt] = addr
+		cfg.Mu.Unlock()
 
 		cfg.queue <- packet
 	}
