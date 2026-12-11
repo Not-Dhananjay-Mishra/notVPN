@@ -40,7 +40,7 @@ func GetToken(clientIP string, privateIP string) string {
 }
 
 func generateSalt() string {
-	var salt [64]byte
+	var salt [32]byte
 	rand.Read(salt[:])
 
 	return hex.EncodeToString(salt[:])
@@ -184,7 +184,6 @@ func GetConfig() *Config {
 }
 
 func Reciver(cfg *Config) {
-	const TokenSize = 64
 
 	buffer := make([]byte, 65535)
 
@@ -200,12 +199,14 @@ func Reciver(cfg *Config) {
 			continue
 		}
 
-		if n < TokenSize+20 {
+		if n < HeaderSize+chacha20poly1305.Overhead+20 {
 			continue
 		}
-
-		token := string(buffer[:TokenSize])
-		packet := buffer[TokenSize:n]
+		_, token, packet, err := Split(buffer[:n], cfg)
+		if err != nil {
+			log.Println("Error splitting packet:", err)
+			continue
+		}
 
 		// TODO: Add support for IPv6 packets
 		if packet[0]>>4 != 4 {
