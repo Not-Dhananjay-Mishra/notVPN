@@ -3,7 +3,6 @@ module changeme
 go 1.26.0
 
 require (
-	github.com/joho/godotenv v1.5.1
 	github.com/songgao/water v0.0.0-20200317203138-2b4b6d7c09d8
 	github.com/wailsapp/wails/v3 v3.0.0
 	golang.org/x/crypto v0.57.0
