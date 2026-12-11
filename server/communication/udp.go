@@ -11,7 +11,6 @@ import (
 )
 
 type Config struct {
-	queue       chan []byte
 	Ifce        *water.Interface
 	TunnelName  string
 	Conn        *net.UDPConn
@@ -61,7 +60,6 @@ func GetConfig() *Config {
 	}
 
 	return &Config{
-		queue:       make(chan []byte),
 		Ifce:        ifce,
 		TunnelName:  ifce.Name(),
 		Conn:        conn,
@@ -103,7 +101,10 @@ func Reciver(cfg *Config) {
 		cfg.ReciverAddr[srcPvt] = addr
 		cfg.Mu.Unlock()
 
-		cfg.queue <- packet
+		_, err = cfg.Ifce.Write(packet)
+		if err != nil {
+			log.Println(err)
+		}
 	}
 }
 

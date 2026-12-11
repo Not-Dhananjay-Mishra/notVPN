@@ -20,8 +20,7 @@ func main() {
 	}
 	go communication.Reciver(cfg)
 	go communication.ReadInTunnel(cfg)
-	go api.Handler(cfg)
 
 	fmt.Println("Reciver Started at :9434")
-	communication.Process(cfg)
+	api.Handler(cfg)
 }
