@@ -68,11 +68,11 @@ func Handler(cfg *communication.Config) {
 			return res.JSON(404, map[string]string{"error": "private_ip not found"})
 		}
 
+		delete(cfg.PvtIPv6ToToken, cfg.ClientConfigs[tkn].PrivateIPv6)
 		delete(cfg.ReciverAddr, privateIP)
 		delete(cfg.ClientToPvt, ip)
 		delete(cfg.ClientConfigs, tkn)
 		delete(cfg.PvtIPToToken, privateIP)
-		delete(cfg.PvtIPv6ToToken, cfg.ClientConfigs[tkn].PrivateIPv6)
 
 		log.Printf("Disconnected client with private IP: %s\n", privateIP)
 		return res.JSON(200, map[string]string{"message": "disconnected"})

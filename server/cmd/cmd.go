@@ -47,6 +47,17 @@ func StartServer(tunnelName string) error {
 		{"ip6tables", "-t", "nat", "-A", "POSTROUTING",
 			"-s", "fd12:3456:789a::/64",
 			"-o", "eth0", "-j", "MASQUERADE"},
+		{"ip6tables", "-A", "FORWARD",
+			"-i", tunnelName, "-o", "eth0",
+			"-s", "fd12:3456:789a::/64",
+			"-j", "ACCEPT"},
+
+		{"ip6tables", "-A", "FORWARD",
+			"-i", "eth0", "-o", tunnelName,
+			"-d", "fd12:3456:789a::/64",
+			"-m", "conntrack",
+			"--ctstate", "ESTABLISHED,RELATED",
+			"-j", "ACCEPT"},
 	}
 
 	for _, cmd := range cmds {

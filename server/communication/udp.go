@@ -193,7 +193,7 @@ func Reciver(cfg *Config) {
 
 		client, exists := cfg.ClientConfigs[token]
 
-		if !exists || client == nil || client.PrivateIP != srcPvt || client.PrivateIPv6 != srcPvt {
+		if !exists || client == nil || (client.PrivateIP != srcPvt && client.PrivateIPv6 != srcPvt) {
 			cfg.Mu.Unlock()
 			continue
 		}
@@ -213,10 +213,6 @@ func Reciver(cfg *Config) {
 }
 
 func SendResponse(packet []byte, cfg *Config) {
-	if len(packet) < 20 || packet[0]>>4 != 4 {
-		return
-	}
-
 	version, _, destPvt, err := GetSourceAndDestinationIPs(packet)
 	if err != nil {
 		log.Println("Error getting source and destination IPs:", err)

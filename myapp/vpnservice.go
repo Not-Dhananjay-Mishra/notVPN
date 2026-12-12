@@ -35,9 +35,9 @@ func (g *VPNService) Start(serverIP string) string {
 	// Configure TUN interface and routing table.
 	err := cmd.StartClient(
 		cfg.PrivateIP,
+		cfg.PrivateIPv6,
 		cfg.TunnelName,
 		cfg.ServerIP,
-		cfg.PrivateIPv6,
 	)
 
 	if err != nil {
@@ -87,9 +87,9 @@ func (g *VPNService) Stop() string {
 
 	cmd.StopClient(
 		cfg.PrivateIP,
+		cfg.PrivateIPv6,
 		cfg.TunnelName,
 		cfg.ServerIP,
-		cfg.PrivateIPv6,
 	)
 
 	cfg.Conn.Close()
