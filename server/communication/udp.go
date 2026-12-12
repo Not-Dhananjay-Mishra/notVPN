@@ -140,13 +140,14 @@ func GetConfig() *Config {
 	}
 
 	return &Config{
-		Ifce:          ifce,
-		TunnelName:    ifce.Name(),
-		Conn:          conn,
-		ReciverAddr:   make(map[string]*net.UDPAddr),
-		ClientToPvt:   make(map[string]string),
-		ClientConfigs: make(map[string]*ClientConfig),
-		PvtIPToToken:  make(map[string]string),
+		Ifce:           ifce,
+		TunnelName:     ifce.Name(),
+		Conn:           conn,
+		ReciverAddr:    make(map[string]*net.UDPAddr),
+		ClientToPvt:    make(map[string]string),
+		ClientConfigs:  make(map[string]*ClientConfig),
+		PvtIPToToken:   make(map[string]string),
+		PvtIPv6ToToken: make(map[string]string),
 	}
 }
 

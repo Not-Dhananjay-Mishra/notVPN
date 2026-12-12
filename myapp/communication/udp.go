@@ -53,6 +53,8 @@ func GetConfig(serverIP string) *Config {
 
 	log.Println("Local UDP address:", conn.LocalAddr())
 	log.Println("Server UDP address:", conn.RemoteAddr())
+	log.Println("Private IPv6 address:", privateIPv6)
+	log.Println("Private IPv4 address:", privateIP)
 
 	return &Config{
 		Ifce:          ifce,
