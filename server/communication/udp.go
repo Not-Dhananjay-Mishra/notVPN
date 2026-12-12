@@ -187,6 +187,7 @@ func GetConfig() *Config {
 		ReciverAddr:   make(map[string]*net.UDPAddr),
 		ClientToPvt:   make(map[string]string),
 		ClientConfigs: make(map[string]*ClientConfig),
+		PvtIPToToken:  make(map[string]string),
 	}
 }
 
