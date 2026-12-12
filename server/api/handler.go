@@ -69,7 +69,8 @@ func Handler(cfg *communication.Config) {
 		}
 
 		delete(cfg.PvtIPv6ToToken, cfg.ClientConfigs[tkn].PrivateIPv6)
-		delete(cfg.ReciverAddr, privateIP)
+		delete(cfg.ReciverAddr, cfg.ClientConfigs[tkn].PrivateIP)
+		delete(cfg.ReciverAddr, cfg.ClientConfigs[tkn].PrivateIPv6)
 		delete(cfg.ClientToPvt, ip)
 		delete(cfg.ClientConfigs, tkn)
 		delete(cfg.PvtIPToToken, privateIP)

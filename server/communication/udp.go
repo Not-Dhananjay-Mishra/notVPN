@@ -198,7 +198,8 @@ func Reciver(cfg *Config) {
 			continue
 		}
 
-		cfg.ReciverAddr[srcPvt] = addr
+		cfg.ReciverAddr[client.PrivateIP] = addr
+		cfg.ReciverAddr[client.PrivateIPv6] = addr
 
 		cfg.Mu.Unlock()
 
