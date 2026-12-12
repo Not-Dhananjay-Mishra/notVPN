@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"sync"
@@ -181,7 +182,8 @@ func Reciver(cfg *Config) {
 		// 	continue
 		// }
 
-		_, srcPvt, _, err := GetSourceAndDestinationIPs(packet)
+		version, srcPvt, destAddr, err := GetSourceAndDestinationIPs(packet)
+		fmt.Println("Version:", version, "Source Private IP:", srcPvt, "Destination Address:", destAddr)
 		if err != nil {
 			log.Println("Error getting source and destination IPs:", err)
 			continue
