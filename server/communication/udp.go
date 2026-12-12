@@ -8,6 +8,7 @@ import (
 	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
 
 	"golang.org/x/crypto/chacha20poly1305"
 
@@ -19,6 +20,7 @@ type ClientConfig struct {
 	PrivateIP      string
 	PublicIP       string
 	Token          string
+	Counter        atomic.Uint64
 }
 
 type Config struct {
@@ -28,6 +30,7 @@ type Config struct {
 	ReciverAddr   map[string]*net.UDPAddr
 	ClientToPvt   map[string]string
 	ClientConfigs map[string]*ClientConfig
+	PvtIPToToken  map[string]string
 
 	Mu sync.RWMutex
 }
@@ -129,8 +132,10 @@ func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, error) {
 			PublicIP:       Clientip,
 			Token:          tkn,
 			EncryptionSalt: salt,
+			Counter:        atomic.Uint64{},
 		}
 		cfg.ClientConfigs[tkn] = config
+		cfg.PvtIPToToken["10.4.0.2"] = tkn
 		return "10.4.0.2", tkn, nil
 	}
 
@@ -146,8 +151,10 @@ func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, error) {
 				PublicIP:       Clientip,
 				Token:          tkn,
 				EncryptionSalt: salt,
+				Counter:        atomic.Uint64{},
 			}
 			cfg.ClientConfigs[tkn] = config
+			cfg.PvtIPToToken[ip] = tkn
 			return ip, tkn, nil
 		}
 	}
@@ -239,20 +246,53 @@ func Reciver(cfg *Config) {
 }
 
 func SendResponse(packet []byte, cfg *Config) {
-	privateIp := net.IPv4(packet[16], packet[17], packet[18], packet[19]).String()
+	if len(packet) < 20 || packet[0]>>4 != 4 {
+		return
+	}
+
+	privateIP := net.IP(packet[16:20]).String()
+
 	cfg.Mu.RLock()
-	addr := cfg.ReciverAddr[privateIp]
-	cfg.Mu.RUnlock()
+
+	addr := cfg.ReciverAddr[privateIP]
+
+	client, exists := cfg.ClientConfigs[cfg.PvtIPToToken[privateIP]]
+	if !exists || client == nil {
+		cfg.Mu.RUnlock()
+		return
+	}
 
 	if addr == nil {
+		cfg.Mu.RUnlock()
 		return
 	}
 
-	_, err := cfg.Conn.WriteToUDP(packet, addr)
+	counter := client.Counter.Add(1)
+
+	if counter >= 1<<32 {
+		cfg.Mu.RUnlock()
+		log.Println("Session expired:", privateIP)
+		return
+	}
+
+	token := client.Token
+	key := client.EncryptionSalt
+
+	cfg.Mu.RUnlock()
+
+	encPacket, err := EncryptPacket(
+		packet,
+		token,
+		key,
+		uint32(counter),
+	)
+
 	if err != nil {
-		log.Println(err)
+		log.Println("Encryption error:", err)
 		return
 	}
 
-	// log.Printf("Sent %d bytes to %s", n, addr)
+	if _, err := cfg.Conn.WriteToUDP(encPacket, addr); err != nil {
+		log.Println("UDP write error:", err)
+	}
 }

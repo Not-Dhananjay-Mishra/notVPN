@@ -9,8 +9,9 @@ import (
 )
 
 type PrivateIPResponse struct {
-	PrivateIP string `json:"private_ip"`
-	Token     string `json:"token"`
+	PrivateIP     string `json:"private_ip"`
+	Token         string `json:"token"`
+	EncryptionKey string `json:"encryption_key"`
 }
 
 func Handler(cfg *communication.Config) {
@@ -35,7 +36,7 @@ func Handler(cfg *communication.Config) {
 			return res.JSON(400, map[string]string{"error": err.Error()})
 		}
 
-		return res.JSON(200, PrivateIPResponse{PrivateIP: ip, Token: tkn})
+		return res.JSON(200, PrivateIPResponse{PrivateIP: ip, Token: tkn, EncryptionKey: cfg.ClientConfigs[tkn].EncryptionSalt})
 	})
 
 	app.DELETE("/disconnect", func(req *notnet.Request, res *notnet.Response) error {
@@ -63,21 +64,9 @@ func Handler(cfg *communication.Config) {
 		delete(cfg.ReciverAddr, privateIP)
 		delete(cfg.ClientToPvt, ip)
 		delete(cfg.ClientConfigs, tkn)
+		delete(cfg.PvtIPToToken, privateIP)
 		log.Printf("Disconnected client with private IP: %s\n", privateIP)
 		return res.JSON(200, map[string]string{"message": "disconnected"})
-	})
-
-	app.GET("/encryption-key", func(req *notnet.Request, res *notnet.Response) error {
-		tkn := req.Query("token")
-		cfg.Mu.RLock()
-		clientConfig, exists := cfg.ClientConfigs[tkn]
-		cfg.Mu.RUnlock()
-
-		if !exists || clientConfig.Token != tkn {
-			return res.JSON(401, map[string]string{"error": "unauthorized"})
-		}
-
-		return res.JSON(200, map[string]string{"encryption_key": clientConfig.EncryptionSalt})
 	})
 
 	log.Println("Server running on :8080")

@@ -29,11 +29,7 @@ func GetConfig(serverIP string) *Config {
 	if serverIP == "" {
 		log.Println("SERVER_IP environment variable is not set")
 	}
-	privateIP, token := api.GetPrivateIP(serverIP)
-	encryptionKey, err := api.GetEncryptionKey(serverIP, token)
-	if err != nil {
-		log.Println("Error getting encryption key:", err)
-	}
+	privateIP, token, encryptionKey := api.GetPrivateIP(serverIP)
 	ifce, err := water.New(water.Config{
 		DeviceType: water.TUN,
 	})
@@ -145,8 +141,15 @@ func RecivePacket(cfg *Config) {
 		}
 
 		log.Printf("Received %d bytes from server", n)
-
-		_, err = cfg.Ifce.Write(buffer[:n])
+		_, token, payload, err := Split(buffer[:n], cfg)
+		if err != nil {
+			log.Println("split error:", err)
+		}
+		if token != cfg.Token {
+			log.Println("Invalid token received, ignoring packet")
+			continue
+		}
+		_, err = cfg.Ifce.Write(payload)
 		if err != nil {
 			log.Println("TUN write error:", err)
 		}
@@ -167,4 +170,63 @@ func ReadInTunnel(cfg *Config) {
 
 		SendPacket(buffer[:n], cfg)
 	}
+}
+
+func DecryptPacket(packet []byte, keyHex string) ([]byte, error) {
+	if len(packet) < HeaderSize+chacha20poly1305.Overhead {
+		return nil, errors.New("invalid packet size")
+	}
+
+	key, err := hex.DecodeString(keyHex)
+	if err != nil {
+		return nil, err
+	}
+
+	aead, err := chacha20poly1305.New(key)
+	if err != nil {
+		return nil, err
+	}
+
+	header := packet[:HeaderSize]
+	ciphertext := packet[HeaderSize:]
+
+	var nonce [12]byte
+	nonce[0] = 1
+
+	copy(nonce[8:], header[17:21])
+
+	return aead.Open(
+		nil,
+		nonce[:],
+		ciphertext,
+		header,
+	)
+}
+
+func Split(data []byte, cfg *Config) (int, string, []byte, error) {
+	if len(data) < HeaderSize+chacha20poly1305.Overhead {
+		return 0, "", nil, errors.New("data too short")
+	}
+
+	version := int(data[0])
+
+	if version != ProtocolVersion {
+		return 0, "", nil, errors.New("unsupported version")
+	}
+
+	// Convert 16 raw bytes into the 32-character hex map key.
+	token := hex.EncodeToString(data[1:17])
+
+	if cfg.Token != token {
+		return 0, "", nil, errors.New("invalid session")
+	}
+
+	key := cfg.EncryptionKey
+
+	payload, err := DecryptPacket(data, key)
+	if err != nil {
+		return 0, "", nil, err
+	}
+
+	return version, token, payload, nil
 }

@@ -7,27 +7,28 @@ import (
 )
 
 type PrivateIPResponse struct {
-	PrivateIP string `json:"private_ip"`
-	Token     string `json:"token"`
+	PrivateIP     string `json:"private_ip"`
+	Token         string `json:"token"`
+	EncryptionKey string `json:"encryption_key"`
 }
 
-func GetPrivateIP(serverIP string) (string, string) {
+func GetPrivateIP(serverIP string) (string, string, string) {
 	httpClient := &http.Client{
 		Timeout: 10 * time.Second,
 	}
 	req, err := http.NewRequest("GET", "http://"+serverIP+":8080/private-ip", nil)
 	if err != nil {
-		return "", ""
+		return "", "", ""
 	}
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return "", ""
+		return "", "", ""
 	}
 	defer resp.Body.Close()
 	var privateIPResponse PrivateIPResponse
 	json.NewDecoder(resp.Body).Decode(&privateIPResponse)
-	return privateIPResponse.PrivateIP, privateIPResponse.Token
+	return privateIPResponse.PrivateIP, privateIPResponse.Token, privateIPResponse.EncryptionKey
 }
 
 func DeletePrivateIP(serverIP, privateIP, token string) {
@@ -40,25 +41,4 @@ func DeletePrivateIP(serverIP, privateIP, token string) {
 	}
 
 	httpClient.Do(req)
-}
-
-func GetEncryptionKey(serverIP, token string) (string, error) {
-	httpClient := &http.Client{
-		Timeout: 10 * time.Second,
-	}
-	req, err := http.NewRequest("GET", "http://"+serverIP+":8080/encryption-key?token="+token, nil)
-	if err != nil {
-		return "", err
-	}
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	var encryptionKeyResponse struct {
-		Key string `json:"encryption_key"`
-	}
-	json.NewDecoder(resp.Body).Decode(&encryptionKeyResponse)
-	return encryptionKeyResponse.Key, nil
 }
