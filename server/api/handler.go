@@ -32,7 +32,7 @@ func Handler(cfg *communication.Config) {
 		clientip := host
 		cfg.Mu.Lock()
 		ip, tkn, ipv6, err := communication.GeneratePrivateIP(cfg, clientip)
-		cfg.Mu.Unlock()
+		defer cfg.Mu.Unlock()
 		if err != nil {
 			return res.JSON(400, map[string]string{"error": err.Error()})
 		}
@@ -66,6 +66,12 @@ func Handler(cfg *communication.Config) {
 
 		if _, exists := cfg.ReciverAddr[privateIP]; !exists {
 			return res.JSON(404, map[string]string{"error": "private_ip not found"})
+		}
+
+		if cfg.ClientConfigs[tkn].PrivateIP != privateIP {
+			return res.JSON(403, map[string]string{
+				"error": "unauthorized",
+			})
 		}
 
 		delete(cfg.PvtIPv6ToToken, cfg.ClientConfigs[tkn].PrivateIPv6)

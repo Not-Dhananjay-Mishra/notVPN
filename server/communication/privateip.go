@@ -7,6 +7,7 @@ import (
 	"net"
 	"strconv"
 	"sync/atomic"
+	"time"
 )
 
 func GeneratePrivateIPv6(privateIP string) (string, error) {
@@ -43,6 +44,7 @@ func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, string, er
 			Token:          tkn,
 			EncryptionSalt: salt,
 			Counter:        atomic.Uint64{},
+			LastSeen:       time.Now(),
 		}
 
 		cfg.ClientConfigs[tkn] = config
@@ -69,6 +71,7 @@ func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, string, er
 				EncryptionSalt: salt,
 				Counter:        atomic.Uint64{},
 				PrivateIPv6:    ipv6,
+				LastSeen:       time.Now(),
 			}
 			cfg.ClientConfigs[tkn] = config
 			cfg.PvtIPToToken[ip] = tkn

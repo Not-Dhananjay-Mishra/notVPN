@@ -6,6 +6,7 @@ import (
 	"server/api"
 	"server/cmd"
 	"server/communication"
+	"time"
 )
 
 func main() {
@@ -20,6 +21,7 @@ func main() {
 	}
 	go communication.Reciver(cfg)
 	go communication.ReadInTunnel(cfg)
+	go communication.CleanInactiveClients(cfg, 10*time.Minute)
 
 	fmt.Println("Reciver Started at :9434")
 	api.Handler(cfg)

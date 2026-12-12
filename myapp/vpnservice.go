@@ -107,6 +107,7 @@ func (g *VPNService) Stop() string {
 
 	cfg.Conn.Close()
 	cfg.Ifce.Close()
+	close(cfg.DataInBytes)
 
 	g.wg.Wait()
 
@@ -183,5 +184,11 @@ func (g *VPNService) PingInMS(serverIP string) int {
 }
 
 func (g *VPNService) GetDataTransfer() (uint64, uint64) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	if g.cfg == nil || g.dataTransfer == nil {
+		return 0, 0
+	}
 	return g.dataTransfer.Snapshot()
 }

@@ -4,11 +4,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"log"
 	"net"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/crypto/chacha20poly1305"
 
@@ -22,6 +22,7 @@ type ClientConfig struct {
 	PublicIP       string
 	Token          string
 	Counter        atomic.Uint64
+	LastSeen       time.Time
 }
 
 type Config struct {
@@ -182,8 +183,8 @@ func Reciver(cfg *Config) {
 		// 	continue
 		// }
 
-		version, srcPvt, destAddr, err := GetSourceAndDestinationIPs(packet)
-		fmt.Println("Version:", version, "Source Private IP:", srcPvt, "Destination Address:", destAddr)
+		_, srcPvt, _, err := GetSourceAndDestinationIPs(packet)
+		// fmt.Println("Version:", version, "Source Private IP:", srcPvt, "Destination Address:", destAddr)
 		if err != nil {
 			log.Println("Error getting source and destination IPs:", err)
 			continue
@@ -281,4 +282,7 @@ func SendResponse(packet []byte, cfg *Config) {
 	if _, err := cfg.Conn.WriteToUDP(encPacket, addr); err != nil {
 		log.Println("UDP write error:", err)
 	}
+	cfg.Mu.Lock()
+	client.LastSeen = time.Now()
+	cfg.Mu.Unlock()
 }
