@@ -44,6 +44,13 @@ body { overflow-x: hidden; }
   width: 36px; height: 36px; flex: 0 0 36px; display: grid; place-items: center;
   background: #24243a; color: var(--accent); border: 1px solid #3c3b58; border-radius: 10px;
 }
+.nv-logo.nv-logo-custom {
+  width: 42px; height: 42px; flex-basis: 42px;
+  background: transparent; border: 0; border-radius: 10px;
+}
+.nv-logo-image {
+  display: block; width: 100%; height: 100%; object-fit: contain;
+}
 .nv-brand h1 { margin: 0; font-size: 22px; font-weight: 720; letter-spacing: -.8px; line-height: 1.05; }
 .nv-brand h1 span { color: var(--accent); }
 .nv-brand p { margin: 4px 0 0; font-size: 9px; letter-spacing: 1.25px; font-weight: 600; color: var(--muted); }
@@ -108,7 +115,7 @@ body { overflow-x: hidden; }
 }
 .nv-metric-label { display: flex; align-items: center; gap: 6px; color: #b6b8ca; font-size: 11px; }
 .nv-metric-label svg { color: var(--accent); flex-shrink: 0; }
-.nv-metric:first-child .nv-metric-label svg { color: var(--green); }
+.nv-section:not(.nv-transfer) .nv-metric:first-child .nv-metric-label svg { color: var(--green); }
 .nv-metric-value {
   font-family: var(--mono); font-size: clamp(15px, 4.2vw, 22px); font-weight: 600;
   margin-top: 8px; line-height: 1.25; overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
@@ -122,6 +129,22 @@ body { overflow-x: hidden; }
 .nv-ip { user-select: text; font-size: clamp(13px, 3.8vw, 18px); }
 .nv-copy { margin-left: auto; flex-shrink: 0; border: 0; background: transparent; color: #9a9eb6; padding: 3px; border-radius: 4px; }
 .nv-copy:hover { color: var(--accent); background: #30324a; }
+.nv-ipv6-card {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center;
+  gap: 4px 10px; padding: 9px 11px;
+}
+.nv-ipv6-card .nv-metric-label { flex-shrink: 0; }
+.nv-ipv6-row { flex: 1 1 170px; justify-content: flex-end; align-items: center; min-width: 0; }
+.nv-ipv6 {
+  font-family: var(--mono); font-size: 12px; font-weight: 550;
+  text-align: right; overflow-wrap: anywhere; line-height: 1.3;
+}
+.nv-ipv6-row .nv-copy { margin-left: 3px; }
+.nv-transfer-card .nv-metric-value { color: var(--text); }
+.nv-download .nv-metric-label svg { color: var(--green); }
+.nv-upload .nv-metric-label svg { color: var(--accent); }
+.nv-transfer .nv-transfer-live { color: var(--green); }
+.nv-transfer .nv-ping-bad { color: #e8a0a6; }
 
 .nv-location-card {
   background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
@@ -208,16 +231,26 @@ body { overflow-x: hidden; }
 
 @media (max-height: 760px) {
   .nv-app { padding-top: 40px; }
-  .nv-hero { padding: 12px 0 12px; }
-  .nv-power-area { width: 124px; height: 124px; }
-  .nv-orbit { width: 104px; height: 104px; }
-  .nv-orbit-outer { width: 124px; height: 124px; }
-  .nv-power { width: 81px; height: 81px; }
-  .nv-hero h2 { font-size: 20px; }
-  .nv-duration { margin-top: 7px; }
+  .nv-app { padding-bottom: 14px; }
+  .nv-hero { padding: 9px 0 10px; }
+  .nv-power-area { width: 98px; height: 98px; }
+  .nv-orbit { width: 85px; height: 85px; }
+  .nv-orbit-outer { width: 98px; height: 98px; }
+  .nv-power { width: 69px; height: 69px; }
+  .nv-power svg { width: 32px; height: 32px; }
+  .nv-hero h2 { font-size: 20px; margin-top: 6px; }
+  .nv-duration { margin-top: 5px; font-size: 14px; }
   .nv-section, .nv-location { margin-bottom: 10px; }
-  .nv-map { height: 116px; }
-  .nv-metric { padding: 10px; }
+  .nv-section-heading { margin-bottom: 5px; }
+  .nv-map { height: 94px; }
+  .nv-metrics { gap: 7px; }
+  .nv-metric { padding: 8px 10px; }
+  .nv-metric-value { margin-top: 5px; }
+  .nv-metric-caption { margin-top: 2px; }
+  .nv-ipv6-card { padding-block: 6px; }
+  .nv-location-info { padding-block: 7px; }
+  .nv-server { padding: 9px; }
+  .nv-footer { margin-top: 8px; }
 }
 @media (max-width: 340px) {
   .nv-app { padding-inline: 12px; }
@@ -226,6 +259,7 @@ body { overflow-x: hidden; }
   .nv-badge { font-size: 9px; padding: 5px 6px; }
   .nv-metrics { gap: 7px; }
   .nv-ip { font-size: 12px; }
+  .nv-ipv6-row { flex-basis: 140px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .nv-app *, .nv-app *::before, .nv-app *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -240,4 +274,22 @@ body,
 
 ::-webkit-scrollbar {
   display: none;
+}
+/* Connection details: clean, readable system typography. */
+.nv-section:not(.nv-transfer) .nv-metric-value {
+  font-family: inherit;
+  font-size: clamp(14px, 4.2vw, 18px);
+  font-weight: 600;
+  letter-spacing: -0.25px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.nv-section:not(.nv-transfer) .nv-metric-label {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.nv-section:not(.nv-transfer) .nv-metric-value.nv-ip {
+  font-size: clamp(13px, 3.9vw, 17px);
+  font-weight: 550;
+  letter-spacing: 0;
 }

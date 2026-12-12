@@ -19,10 +19,24 @@ export function GetActiveServerIP() {
 }
 
 /**
+ * @returns {$CancellablePromise<[number, number]>}
+ */
+export function GetDataTransfer() {
+    return $Call.ByID(825612352);
+}
+
+/**
  * @returns {$CancellablePromise<string>}
  */
 export function GetPrivateIP() {
     return $Call.ByID(1086779631);
+}
+
+/**
+ * @returns {$CancellablePromise<string>}
+ */
+export function GetPrivateIPv6() {
+    return $Call.ByID(158577943);
 }
 
 /**

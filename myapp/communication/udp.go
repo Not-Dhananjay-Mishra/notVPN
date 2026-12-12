@@ -24,6 +24,7 @@ type Config struct {
 	Token         string
 	EncryptionKey string
 	Counter       atomic.Uint64
+	DataInBytes   chan int
 }
 
 func GetConfig(serverIP string) *Config {
@@ -65,6 +66,7 @@ func GetConfig(serverIP string) *Config {
 		PrivateIPv6:   privateIPv6,
 		Token:         token,
 		EncryptionKey: encryptionKey,
+		DataInBytes:   make(chan int, 300),
 	}
 }
 
@@ -129,9 +131,12 @@ func SendPacket(packet []byte, cfg *Config) {
 		return
 	}
 
-	if _, err := cfg.Conn.Write(payload); err != nil {
+	n, err := cfg.Conn.Write(payload)
+	if err != nil {
 		log.Println("UDP write error:", err)
 	}
+	log.Printf("Sent %d bytes to server", n)
+	cfg.DataInBytes <- -n
 }
 
 func RecivePacket(cfg *Config) {
@@ -153,10 +158,13 @@ func RecivePacket(cfg *Config) {
 			log.Println("Invalid token received, ignoring packet")
 			continue
 		}
-		_, err = cfg.Ifce.Write(payload)
+		n, err = cfg.Ifce.Write(payload)
 		if err != nil {
 			log.Println("TUN write error:", err)
 		}
+
+		log.Printf("Forwarded %d bytes from server to TUN", n)
+		cfg.DataInBytes <- n
 	}
 }
 

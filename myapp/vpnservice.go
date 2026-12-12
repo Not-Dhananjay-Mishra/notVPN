@@ -11,9 +11,10 @@ import (
 )
 
 type VPNService struct {
-	cfg *communication.Config
-	mu  sync.Mutex
-	wg  sync.WaitGroup
+	cfg          *communication.Config
+	mu           sync.Mutex
+	wg           sync.WaitGroup
+	dataTransfer *communication.DataTransfer
 }
 
 func (g *VPNService) Start(serverIP string) string {
@@ -52,9 +53,21 @@ func (g *VPNService) Start(serverIP string) string {
 
 		return "Failed to start VPN: " + err.Error()
 	}
+	g.dataTransfer = &communication.DataTransfer{
+		OutBytes: 0,
+		InBytes:  0,
+	}
 
 	g.cfg = cfg
-	g.wg.Add(2)
+	g.wg.Add(3)
+
+	go func() {
+		defer g.wg.Done()
+		defer log.Println("Data transfer logger stopped")
+
+		log.Println("Data transfer logger started")
+		communication.CountInOutBoundBytes(g.dataTransfer, cfg)
+	}()
 
 	go func() {
 		defer g.wg.Done()
@@ -126,6 +139,17 @@ func (g *VPNService) GetPrivateIP() string {
 	return g.cfg.PrivateIP
 }
 
+func (g *VPNService) GetPrivateIPv6() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	if g.cfg == nil {
+		return ""
+	}
+
+	return g.cfg.PrivateIPv6
+}
+
 func (g *VPNService) PingInMS(serverIP string) int {
 	address := net.JoinHostPort(serverIP, "9434")
 
@@ -156,4 +180,8 @@ func (g *VPNService) PingInMS(serverIP string) int {
 	}
 
 	return int(time.Since(start).Milliseconds())
+}
+
+func (g *VPNService) GetDataTransfer() (uint64, uint64) {
+	return g.dataTransfer.Snapshot()
 }

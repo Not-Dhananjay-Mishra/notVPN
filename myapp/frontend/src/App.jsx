@@ -3,10 +3,16 @@ import { VPNService } from "../bindings/changeme";
 import { geoNaturalEarth1, geoPath, geoGraticule10 } from "d3-geo";
 import { feature } from "topojson-client";
 import world from "world-atlas/countries-110m.json";
+import "flag-icons/css/flag-icons.min.css";
+import {
+  Shield, Power, Server, Gauge, EthernetPort, Timer,
+  ArrowDownToLine, ArrowUpToLine, Copy, Check, Info,
+} from "lucide-react";
 import "./App.css";
 
-const DEFAULT_SERVER = "159.223.53.140";
+const DEFAULT_SERVER = "127.0.0.1"; // Local fallback until our public IPv4 is detected.
 const PING_INTERVAL = 5000;
+const TRANSFER_INTERVAL = 1000;
 const LOCATION_TTL = 15 * 60 * 1000;
 const MAP_WIDTH = 600;
 const MAP_HEIGHT = 300;
@@ -22,19 +28,22 @@ const countryPaths = countries.map((country, index) => ({
 const gridPath = mapPath(geoGraticule10());
 
 function countryFlag(code) {
-  if (!/^[A-Z]{2}$/.test(code || "")) return "🌐";
-  return String.fromCodePoint(...[...code].map(
-    (char) => 127397 + char.charCodeAt(0)
-  ));
+  const country = code?.toLowerCase();
+
+  if (!/^[a-z]{2}$/.test(country || "")) {
+    return "🌐";
+  }
+
+  return <span className={`fi fi-${country}`} />;
 }
 
 function ServerMap({ location }) {
-  const [zoomed, setZoomed] = useState(false);
+  const [zoomed, setZoomed] = useState(true);
   const point = location && Number.isFinite(location.longitude) &&
     Number.isFinite(location.latitude)
       ? mapProjection([location.longitude, location.latitude])
       : null;
-  useEffect(() => { setZoomed(false); }, [location?.ip]);
+  useEffect(() => { setZoomed(true); }, [location?.ip]);
   const viewBox = point && zoomed
     ? `${Math.max(0, Math.min(MAP_WIDTH - 220, point[0] - 110))} ${Math.max(0, Math.min(MAP_HEIGHT - 110, point[1] - 55))} 220 110`
     : `0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`;
@@ -78,39 +87,69 @@ function formatDuration(seconds) {
   ].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${unit === 0 ? value.toFixed(0) : value.toFixed(2)} ${units[unit]}`;
+}
+
+async function readPrivateIPv6() {
+  try {
+    return (await VPNService.GetPrivateIPv6()) || "";
+  } catch {
+    return "";
+  }
+}
+
+const ICONS = {
+  shield: Shield,
+  power: Power,
+  server: Server,
+  activity: Gauge,
+  network: EthernetPort,
+  download: ArrowDownToLine,
+  upload: ArrowUpToLine,
+  clock: Timer,
+  copy: Copy,
+  check: Check,
+  info: Info,
+};
+
 function Icon({ name, size = 20, ...props }) {
-  const paths = {
-    shield: <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z" />,
-    power: <><path d="M18.36 6.64a9 9 0 1 1-12.72 0" /><path d="M12 2v10" /></>,
-    server: <><rect x="3" y="3" width="18" height="8" rx="2" /><rect x="3" y="13" width="18" height="8" rx="2" /><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6" /></>,
-    activity: <path d="M3 12h4l3-8 4 16 3-8h4" />,
-    network: <><rect x="8" y="2" width="8" height="5" rx="1" /><rect x="2" y="17" width="7" height="5" rx="1" /><rect x="15" y="17" width="7" height="5" rx="1" /><path d="M12 7v5M5.5 17v-5h13v5" /></>,
-    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-    copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>,
-    check: <path d="m5 12 4 4L19 6" />,
-    info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
-  };
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
-      strokeLinejoin="round" aria-hidden="true" {...props}>
-      {paths[name]}
-    </svg>
-  );
+  const Component = ICONS[name];
+  return Component ? (
+    <Component
+      size={size}
+      strokeWidth={1.8}
+      aria-hidden="true"
+      {...props}
+    />
+  ) : null;
 }
 
 export default function App() {
+  const [logoUnavailable, setLogoUnavailable] = useState(false);
   const [serverIP, setServerIP] = useState(DEFAULT_SERVER);
+  const [selfIP, setSelfIP] = useState(DEFAULT_SERVER);
   const [activeServer, setActiveServer] = useState("");
   const [connected, setConnected] = useState(null);
   const [operation, setOperation] = useState("");
   const [privateIP, setPrivateIP] = useState("");
+  const [privateIPv6, setPrivateIPv6] = useState("");
+  const [transfer, setTransfer] = useState(null);
+  const [transferError, setTransferError] = useState(false);
   const [ping, setPing] = useState(null);
   const [pingChecking, setPingChecking] = useState(false);
   const [startedAt, setStartedAt] = useState(null);
   const [seconds, setSeconds] = useState(0);
   const [message, setMessage] = useState(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState("");
   const [location, setLocation] = useState(null);
   const [locationState, setLocationState] = useState("idle");
   const [locationError, setLocationError] = useState("");
@@ -121,6 +160,7 @@ export default function App() {
 
   const busy = operation !== "";
   const target = connected ? activeServer : serverIP.trim();
+  const isSelf = !connected && (target === selfIP || target === DEFAULT_SERVER);
   const validIP = isIPv4(serverIP);
   const status = operation || (
     connected === null ? (message ? "Status unknown" : "Checking status") : connected ? "Connected" : "Disconnected"
@@ -132,18 +172,25 @@ export default function App() {
     setConnected(running);
     if (running) {
       try {
-        const [ip, server] = await Promise.all([
+        const [ip, server, ipv6] = await Promise.all([
           VPNService.GetPrivateIP(),
           VPNService.GetActiveServerIP(),
+          readPrivateIPv6(),
         ]);
         setPrivateIP(ip || "");
+        setPrivateIPv6(ipv6);
         setActiveServer(server || "");
         if (server) setServerIP(server);
       } catch {
         setPrivateIP("");
+        setPrivateIPv6("");
       }
     } else {
       setPrivateIP("");
+      setPrivateIPv6("");
+      setTransfer(null);
+      setTransferError(false);
+      setCopied("");
       setActiveServer("");
       setStartedAt(null);
       setSeconds(0);
@@ -159,12 +206,14 @@ export default function App() {
         if (cancelled) return;
         setConnected(running);
         if (running) {
-          const [ip, server] = await Promise.all([
+          const [ip, server, ipv6] = await Promise.all([
             VPNService.GetPrivateIP(),
             VPNService.GetActiveServerIP(),
+            readPrivateIPv6(),
           ]);
           if (!cancelled) {
             setPrivateIP(ip || "");
+            setPrivateIPv6(ipv6);
             setActiveServer(server || "");
             if (server) setServerIP(server);
           }
@@ -176,6 +225,43 @@ export default function App() {
     return () => { cancelled = true; clearTimeout(copyTimeout.current); };
   }, []);
 
+  // Discover our public IPv4 only while disconnected. Do not overwrite a server
+  // address that the user has entered while the lookup is in progress.
+  useEffect(() => {
+    if (connected !== false || selfIP !== DEFAULT_SERVER) return;
+
+    let cancelled = false;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+
+    (async () => {
+      try {
+        const response = await fetch("https://api.ipify.org?format=json", {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const { ip } = await response.json();
+
+        if (!cancelled && !controller.signal.aborted &&
+            typeof ip === "string" && isIPv4(ip)) {
+          setSelfIP(ip);
+          setServerIP((current) => current === DEFAULT_SERVER ? ip : current);
+        }
+      } catch {
+        // Keep the local fallback if public IP detection is unavailable.
+      } finally {
+        clearTimeout(timer);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [connected, selfIP]);
+
   // Poll the selected server, including before VPN connection.
   // Sequential requests + cancellation guard prevent stale latency results.
   useEffect(() => {
@@ -183,6 +269,11 @@ export default function App() {
     let timer;
     setPing(null);
     setPingChecking(false);
+
+    if (isSelf) {
+      setPing(0);
+      return;
+    }
 
     if (!isIPv4(target) || busy || connected === null) return;
 
@@ -207,7 +298,50 @@ export default function App() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [target, busy, connected]);
+  }, [target, busy, connected, isSelf]);
+
+  // Wails returns the Go tuple as [OutBytes, InBytes].
+  // Wait for each request to finish before scheduling the next one.
+  useEffect(() => {
+    if (!connected) {
+      setTransfer(null);
+      setTransferError(false);
+      return;
+    }
+    if (busy) return;
+
+    let cancelled = false;
+    let timer;
+
+    async function pollTransfer() {
+      try {
+        const result = await VPNService.GetDataTransfer();
+        if (!Array.isArray(result) || result.length !== 2 ||
+            !result.every((n) => Number.isFinite(n) && n >= 0)) {
+          throw new Error("Invalid transfer counters");
+        }
+
+        if (!cancelled) {
+          const [outBytes, inBytes] = result;
+          setTransfer({ outBytes, inBytes });
+          setTransferError(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setTransfer(null);
+          setTransferError(true);
+        }
+      } finally {
+        if (!cancelled) timer = setTimeout(pollTransfer, TRANSFER_INTERVAL);
+      }
+    }
+
+    pollTransfer();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [connected, busy, activeServer]);
 
   // Geolocate the selected public server IP only when it changes.
   // This never blocks the VPN connection or the latency polling.
@@ -216,7 +350,7 @@ export default function App() {
     let timer;
     setLocation(null);
     setLocationError("");
-    if (!isIPv4(target)) {
+    if (!isIPv4(target) || target === DEFAULT_SERVER) {
       setLocationState("idle");
       return;
     }
@@ -303,22 +437,26 @@ export default function App() {
     }
   }
 
-  async function copyPrivateIP() {
+  async function copyPrivateIP(address, family) {
     try {
-      await navigator.clipboard.writeText(privateIP);
-      setCopied(true);
+      await navigator.clipboard.writeText(address);
+      setCopied(family);
       clearTimeout(copyTimeout.current);
-      copyTimeout.current = setTimeout(() => setCopied(false), 1500);
+      copyTimeout.current = setTimeout(() => setCopied(""), 1500);
     } catch {
       setMessage({ text: "Couldn't copy automatically. You can select the IP address to copy it.", type: "error" });
     }
   }
 
-  const pingText = ping === null
+  const pingText = isSelf ? "0 ms" : ping === null
     ? (pingChecking ? "Checking…" : "—")
     : ping < 0 ? "Unreachable" : `${ping} ms`;
-  const pingClass = ping === null ? "neutral"
+  const pingClass = isSelf ? "good" : ping === null ? "neutral"
     : ping < 0 ? "bad" : ping < 80 ? "good" : ping < 150 ? "fair" : "bad";
+  const transferCaption = transferError ? "Counters unavailable"
+    : connected ? (transfer ? "LIVE · ~1s" : "Reading counters…") : "NO ACTIVE SESSION";
+  const uploadText = connected ? formatBytes(transfer?.outBytes) : "0 B";
+  const downloadText = connected ? formatBytes(transfer?.inBytes) : "0 B";
   const currentLocation = location?.ip === target ? location : null;
   const actionText = busy ? `${operation}…`
     : connected === null ? "Check status" : connected ? "Disconnect" : "Connect";
@@ -328,15 +466,20 @@ export default function App() {
       <div className="nv-shell">
         <header className="nv-header">
           <div className="nv-brand">
-            <div className="nv-logo"><Icon name="shield" size={23} /></div>
+            <div className={`nv-logo ${logoUnavailable ? "" : "nv-logo-custom"}`}>
+              {logoUnavailable ? <Icon name="shield" size={23} /> : (
+                <img
+                  src={`${import.meta.env.BASE_URL}appicon.png`}
+                  alt=""
+                  className="nv-logo-image"
+                  onError={() => setLogoUnavailable(true)}
+                />
+              )}
+            </div>
             <div>
               <h1>not<span>VPN</span></h1>
               <p>DESKTOP CLIENT</p>
             </div>
-          </div>
-          <div className={`nv-badge ${connected ? "is-online" : ""} ${busy ? "is-busy" : ""}`} role="status">
-            <span className="nv-dot" />
-            {busy ? `${operation}…` : status}
           </div>
         </header>
 
@@ -366,34 +509,62 @@ export default function App() {
         <section className="nv-section" aria-label="Connection details">
           <div className="nv-section-heading">
             <h3>Connection details</h3>
-            <span>UDP / TUN</span>
           </div>
           <div className="nv-metrics">
             <article className="nv-metric">
               <div className="nv-metric-label"><Icon name="activity" size={17} /> Latency</div>
               <div className={`nv-metric-value nv-ping-${pingClass}`}>{pingText}</div>
               <div className="nv-metric-caption">
-                {pingChecking && ping !== null ? "Refreshing…" : "Server round-trip"}
+                {isSelf ? "Local device" : pingChecking && ping !== null ? "Refreshing…" : "Server round-trip"}
               </div>
             </article>
             <article className="nv-metric">
-              <div className="nv-metric-label"><Icon name="network" size={17} /> Private IP</div>
+              <div className="nv-metric-label"><Icon name="network" size={17} /> Private IPv4</div>
               <div className="nv-ip-row">
                 <div className="nv-metric-value nv-ip">{privateIP || "—"}</div>
-                {privateIP && <button className="nv-copy" onClick={copyPrivateIP}
-                  title={copied ? "Copied" : "Copy private IP"} aria-label={copied ? "Copied" : "Copy private IP"}>
-                  <Icon name={copied ? "check" : "copy"} size={15} />
+                {privateIP && <button className="nv-copy" onClick={() => copyPrivateIP(privateIP, "ipv4")}
+                  title={copied === "ipv4" ? "Copied" : "Copy private IPv4"} aria-label={copied === "ipv4" ? "Copied" : "Copy private IPv4"}>
+                  <Icon name={copied === "ipv4" ? "check" : "copy"} size={15} />
                 </button>}
               </div>
               <div className="nv-metric-caption">{privateIP ? "Assigned by server" : "Not assigned"}</div>
             </article>
+            <article className="nv-metric nv-ipv6-card">
+              <div className="nv-metric-label"><Icon name="network" size={15} /> Private IPv6</div>
+              <div className="nv-ip-row nv-ipv6-row">
+                <div className="nv-ip nv-ipv6" title={privateIPv6 || undefined}>
+                  {privateIPv6 || "—"}
+                </div>
+                {privateIPv6 && <button className="nv-copy" onClick={() => copyPrivateIP(privateIPv6, "ipv6")}
+                  title={copied === "ipv6" ? "Copied" : "Copy private IPv6"} aria-label={copied === "ipv6" ? "Copied" : "Copy private IPv6"}>
+                  <Icon name={copied === "ipv6" ? "check" : "copy"} size={15} />
+                </button>}
+              </div>
+            </article>
           </div>
         </section>
 
-        <section className="nv-location" aria-label="Server location">
+        <section className="nv-section nv-transfer" aria-label="Session data transfer">
           <div className="nv-section-heading">
-            <h3>Server location</h3>
-            <span>IP GEOLOCATION</span>
+            <h3>Data transfer</h3>
+          </div>
+          <div className="nv-metrics">
+            <article className="nv-metric nv-transfer-card nv-download">
+              <div className="nv-metric-label"><Icon name="download" size={16} /> Download</div>
+              <div className="nv-metric-value">{downloadText}</div>
+              <div className="nv-metric-caption">Received this session</div>
+            </article>
+            <article className="nv-metric nv-transfer-card nv-upload">
+              <div className="nv-metric-label"><Icon name="upload" size={16} /> Upload</div>
+              <div className="nv-metric-value">{uploadText}</div>
+              <div className="nv-metric-caption">Sent this session</div>
+            </article>
+          </div>
+        </section>
+
+        <section className="nv-location" aria-label={isSelf ? "Your location" : "Server location"}>
+          <div className="nv-section-heading">
+            <h3>{isSelf ? "Your location" : "Server location"}</h3>
           </div>
           <div className="nv-location-card">
             <ServerMap location={currentLocation} />
@@ -408,10 +579,10 @@ export default function App() {
                     ? "Locating server…"
                     : locationState === "error" && isIPv4(target)
                       ? "Location unavailable"
-                      : "Enter a server IP"}</strong>
+                      : isSelf ? "Local device" : "Enter a server IP"}</strong>
                 <span>{target || "No server selected"}</span>
               </div>
-              {currentLocation && <span className="nv-location-tag">APPROX.</span>}
+              {currentLocation && <span className="nv-location-tag"></span>}
               {locationState === "error" && isIPv4(target) &&
                 <button className="nv-retry" title={locationError}
                   onClick={() => setLocationRetry((value) => value + 1)}>Retry</button>}
@@ -448,7 +619,6 @@ export default function App() {
         </section>
 
         <footer className="nv-footer">
-          <span><span className="nv-footer-dot" /> Latency updates ~5s</span>
           <span>notVPN v0.1.0</span>
         </footer>
       </div>
