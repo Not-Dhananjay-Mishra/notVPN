@@ -20,6 +20,7 @@ type Config struct {
 	Conn          *net.UDPConn
 	ServerIP      string
 	PrivateIP     string
+	PrivateIPv6   string
 	Token         string
 	EncryptionKey string
 	Counter       atomic.Uint64
@@ -29,7 +30,7 @@ func GetConfig(serverIP string) *Config {
 	if serverIP == "" {
 		log.Println("SERVER_IP environment variable is not set")
 	}
-	privateIP, token, encryptionKey := api.GetPrivateIP(serverIP)
+	privateIP, token, encryptionKey, privateIPv6 := api.GetPrivateIP(serverIP)
 	ifce, err := water.New(water.Config{
 		DeviceType: water.TUN,
 	})
@@ -59,6 +60,7 @@ func GetConfig(serverIP string) *Config {
 		Conn:          conn,
 		ServerIP:      serverIP,
 		PrivateIP:     privateIP,
+		PrivateIPv6:   privateIPv6,
 		Token:         token,
 		EncryptionKey: encryptionKey,
 	}

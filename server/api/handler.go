@@ -10,6 +10,7 @@ import (
 
 type PrivateIPResponse struct {
 	PrivateIP     string `json:"private_ip"`
+	PrivateIPv6   string `json:"private_ipv6"`
 	Token         string `json:"token"`
 	EncryptionKey string `json:"encryption_key"`
 }
@@ -30,13 +31,18 @@ func Handler(cfg *communication.Config) {
 		}
 		clientip := host
 		cfg.Mu.Lock()
-		ip, tkn, err := communication.GeneratePrivateIP(cfg, clientip)
+		ip, tkn, ipv6, err := communication.GeneratePrivateIP(cfg, clientip)
 		cfg.Mu.Unlock()
 		if err != nil {
 			return res.JSON(400, map[string]string{"error": err.Error()})
 		}
 
-		return res.JSON(200, PrivateIPResponse{PrivateIP: ip, Token: tkn, EncryptionKey: cfg.ClientConfigs[tkn].EncryptionSalt})
+		return res.JSON(200, PrivateIPResponse{
+			PrivateIP:     ip,
+			Token:         tkn,
+			EncryptionKey: cfg.ClientConfigs[tkn].EncryptionSalt,
+			PrivateIPv6:   ipv6,
+		})
 	})
 
 	app.DELETE("/disconnect", func(req *notnet.Request, res *notnet.Response) error {
@@ -61,10 +67,13 @@ func Handler(cfg *communication.Config) {
 		if _, exists := cfg.ReciverAddr[privateIP]; !exists {
 			return res.JSON(404, map[string]string{"error": "private_ip not found"})
 		}
+
 		delete(cfg.ReciverAddr, privateIP)
 		delete(cfg.ClientToPvt, ip)
 		delete(cfg.ClientConfigs, tkn)
 		delete(cfg.PvtIPToToken, privateIP)
+		delete(cfg.PvtIPv6ToToken, cfg.ClientConfigs[tkn].PrivateIPv6)
+
 		log.Printf("Disconnected client with private IP: %s\n", privateIP)
 		return res.JSON(200, map[string]string{"message": "disconnected"})
 	})

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log"
 	"net"
-	"strconv"
 	"sync"
 	"sync/atomic"
 
@@ -18,19 +17,21 @@ import (
 type ClientConfig struct {
 	EncryptionSalt string
 	PrivateIP      string
+	PrivateIPv6    string
 	PublicIP       string
 	Token          string
 	Counter        atomic.Uint64
 }
 
 type Config struct {
-	Ifce          *water.Interface
-	TunnelName    string
-	Conn          *net.UDPConn
-	ReciverAddr   map[string]*net.UDPAddr
-	ClientToPvt   map[string]string
-	ClientConfigs map[string]*ClientConfig
-	PvtIPToToken  map[string]string
+	Ifce           *water.Interface
+	TunnelName     string
+	Conn           *net.UDPConn
+	ReciverAddr    map[string]*net.UDPAddr
+	ClientToPvt    map[string]string
+	ClientConfigs  map[string]*ClientConfig
+	PvtIPToToken   map[string]string
+	PvtIPv6ToToken map[string]string
 
 	Mu sync.RWMutex
 }
@@ -120,48 +121,6 @@ func Split(data []byte, cfg *Config) (int, string, []byte, error) {
 	return version, token, payload, nil
 }
 
-func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, error) {
-	log.Printf("Clinet IP: %s Requested", Clientip)
-	if len(cfg.ReciverAddr) == 0 {
-		cfg.ReciverAddr["10.4.0.2"] = nil
-		cfg.ClientToPvt[Clientip] = "10.4.0.2"
-		salt := generateSalt()
-		tkn := GetToken(Clientip, "10.4.0.2")
-		config := &ClientConfig{
-			PrivateIP:      "10.4.0.2",
-			PublicIP:       Clientip,
-			Token:          tkn,
-			EncryptionSalt: salt,
-			Counter:        atomic.Uint64{},
-		}
-		cfg.ClientConfigs[tkn] = config
-		cfg.PvtIPToToken["10.4.0.2"] = tkn
-		return "10.4.0.2", tkn, nil
-	}
-
-	for i := 2; i < 255; i++ {
-		ip := "10.4.0." + strconv.Itoa(i)
-		if _, exists := cfg.ReciverAddr[ip]; !exists {
-			cfg.ReciverAddr[ip] = nil
-			cfg.ClientToPvt[Clientip] = ip
-			tkn := GetToken(Clientip, ip)
-			salt := generateSalt()
-			config := &ClientConfig{
-				PrivateIP:      ip,
-				PublicIP:       Clientip,
-				Token:          tkn,
-				EncryptionSalt: salt,
-				Counter:        atomic.Uint64{},
-			}
-			cfg.ClientConfigs[tkn] = config
-			cfg.PvtIPToToken[ip] = tkn
-			return ip, tkn, nil
-		}
-	}
-
-	return "", "", errors.New("no available private IPs")
-}
-
 func GetConfig() *Config {
 	ifce, err := water.New(water.Config{
 		DeviceType: water.TUN,
@@ -217,17 +176,21 @@ func Reciver(cfg *Config) {
 		}
 
 		// TODO: Add support for IPv6 packets
-		if packet[0]>>4 != 4 {
+		// if packet[0]>>4 != 4 {
+		// 	continue
+		// }
+
+		_, srcPvt, _, err := GetSourceAndDestinationIPs(packet)
+		if err != nil {
+			log.Println("Error getting source and destination IPs:", err)
 			continue
 		}
-
-		srcPvt := net.IP(packet[12:16]).String()
 
 		cfg.Mu.Lock()
 
 		client, exists := cfg.ClientConfigs[token]
 
-		if !exists || client == nil || client.PrivateIP != srcPvt {
+		if !exists || client == nil || client.PrivateIP != srcPvt || client.PrivateIPv6 != srcPvt {
 			cfg.Mu.Unlock()
 			continue
 		}
@@ -251,15 +214,38 @@ func SendResponse(packet []byte, cfg *Config) {
 		return
 	}
 
-	privateIP := net.IP(packet[16:20]).String()
+	version, _, destPvt, err := GetSourceAndDestinationIPs(packet)
+	if err != nil {
+		log.Println("Error getting source and destination IPs:", err)
+		return
+	}
 
 	cfg.Mu.RLock()
 
-	addr := cfg.ReciverAddr[privateIP]
+	addr := cfg.ReciverAddr[destPvt]
+	var token string
 
-	client, exists := cfg.ClientConfigs[cfg.PvtIPToToken[privateIP]]
+	switch version {
+	case 4:
+		token = cfg.PvtIPToToken[destPvt]
+	case 6:
+		token = cfg.PvtIPv6ToToken[destPvt]
+	default:
+		cfg.Mu.RUnlock()
+		log.Println("Unsupported IP version:", version)
+		return
+	}
+
+	if token == "" {
+		cfg.Mu.RUnlock()
+		log.Println("No token found for destination IP:", destPvt)
+		return
+	}
+
+	client, exists := cfg.ClientConfigs[token]
 	if !exists || client == nil {
 		cfg.Mu.RUnlock()
+		log.Println("No client config found for token:", token)
 		return
 	}
 
@@ -272,11 +258,10 @@ func SendResponse(packet []byte, cfg *Config) {
 
 	if counter >= 1<<32 {
 		cfg.Mu.RUnlock()
-		log.Println("Session expired:", privateIP)
+		log.Println("Session expired:", destPvt, "reconnect required")
 		return
 	}
 
-	token := client.Token
 	key := client.EncryptionSalt
 
 	cfg.Mu.RUnlock()

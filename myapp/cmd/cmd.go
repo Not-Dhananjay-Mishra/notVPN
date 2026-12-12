@@ -35,12 +35,19 @@ func GetGateway() (string, error) {
 	return "", errors.New("gateway not found")
 }
 
-func StartClient(pvtIP string, tunnelName string, serverIP string) error {
+func StartClient(pvtIP string, pvtIPv6 string, tunnelName string, serverIP string) error {
 	if err := run("ifconfig", tunnelName,
 		"inet", pvtIP, "10.4.0.1",
 		"mtu", "1400", "up"); err != nil {
 		return err
 	}
+
+	if err := run("ifconfig", tunnelName,
+		"inet6", pvtIPv6,
+		"prefixlen", "64", "alias"); err != nil {
+		return err
+	}
+
 	gateway, err := GetGateway()
 	if err != nil {
 		return err
@@ -50,6 +57,8 @@ func StartClient(pvtIP string, tunnelName string, serverIP string) error {
 		{"-host", serverIP, gateway},
 		{"-net", "0.0.0.0/1", "-interface", tunnelName},
 		{"-net", "128.0.0.0/1", "-interface", tunnelName},
+		{"-inet6", "::/1", "-interface", tunnelName},
+		{"-inet6", "8000::/1", "-interface", tunnelName},
 	}
 
 	for i, args := range routes {
@@ -68,8 +77,10 @@ func StartClient(pvtIP string, tunnelName string, serverIP string) error {
 	return nil
 }
 
-func StopClient(pvtIP string, tunnelName string, serverIP string) {
+func StopClient(pvtIP string, pvtIPv6 string, tunnelName string, serverIP string) {
 	run("route", "-n", "delete", "-net", "0.0.0.0/1")
 	run("route", "-n", "delete", "-net", "128.0.0.0/1")
 	run("route", "-n", "delete", "-host", serverIP)
+	run("route", "-n", "delete", "-inet6", "::/1")
+	run("route", "-n", "delete", "-inet6", "8000::/1")
 }

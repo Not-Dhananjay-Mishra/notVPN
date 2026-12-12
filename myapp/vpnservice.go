@@ -37,6 +37,7 @@ func (g *VPNService) Start(serverIP string) string {
 		cfg.PrivateIP,
 		cfg.TunnelName,
 		cfg.ServerIP,
+		cfg.PrivateIPv6,
 	)
 
 	if err != nil {
@@ -88,6 +89,7 @@ func (g *VPNService) Stop() string {
 		cfg.PrivateIP,
 		cfg.TunnelName,
 		cfg.ServerIP,
+		cfg.PrivateIPv6,
 	)
 
 	cfg.Conn.Close()
