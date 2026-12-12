@@ -14,17 +14,23 @@ import (
 	"github.com/songgao/water"
 )
 
+// Config holds the configuration for the VPN connection.
 type Config struct {
-	Ifce          *water.Interface
-	TunnelName    string
-	Conn          *net.UDPConn
+	// Ifce is the TUN interface used for the VPN connection.
+	Ifce       *water.Interface
+	TunnelName string
+	Conn       *net.UDPConn
+	// ServerIP is the public IP address of the server.
 	ServerIP      string
 	PrivateIP     string
 	PrivateIPv6   string
 	Token         string
 	EncryptionKey string
-	Counter       atomic.Uint64
-	DataInBytes   chan int
+	// Counter is a monotonically increasing counter used for packet encryption.
+	Counter atomic.Uint64
+	Window  *ReplayWindow
+	// DataInBytes is a channel used to track the number of bytes sent and received.
+	DataInBytes chan int
 }
 
 func GetConfig(serverIP string) *Config {
@@ -66,7 +72,11 @@ func GetConfig(serverIP string) *Config {
 		PrivateIPv6:   privateIPv6,
 		Token:         token,
 		EncryptionKey: encryptionKey,
-		DataInBytes:   make(chan int, 300),
+		Window: &ReplayWindow{
+			Highest: 0,
+			Bitmap:  [4]uint64{0, 0, 0, 0},
+		},
+		DataInBytes: make(chan int, 300),
 	}
 }
 
@@ -150,7 +160,7 @@ func RecivePacket(cfg *Config) {
 		}
 
 		log.Printf("Received %d bytes from server", n)
-		_, token, payload, err := Split(buffer[:n], cfg)
+		_, counter, token, payload, err := Split(buffer[:n], cfg)
 		if err != nil {
 			log.Println("split error:", err)
 		}
@@ -158,6 +168,12 @@ func RecivePacket(cfg *Config) {
 			log.Println("Invalid token received, ignoring packet")
 			continue
 		}
+
+		if cfg.Window.IsReplay(counter) {
+			log.Println("Replay attack detected, ignoring packet")
+			continue
+		}
+
 		n, err = cfg.Ifce.Write(payload)
 		if err != nil {
 			log.Println("TUN write error:", err)
@@ -215,30 +231,31 @@ func DecryptPacket(packet []byte, keyHex string) ([]byte, error) {
 	)
 }
 
-func Split(data []byte, cfg *Config) (int, string, []byte, error) {
+func Split(data []byte, cfg *Config) (int, uint32, string, []byte, error) {
 	if len(data) < HeaderSize+chacha20poly1305.Overhead {
-		return 0, "", nil, errors.New("data too short")
+		return 0, 0, "", nil, errors.New("data too short")
 	}
 
 	version := int(data[0])
 
 	if version != ProtocolVersion {
-		return 0, "", nil, errors.New("unsupported version")
+		return 0, 0, "", nil, errors.New("unsupported version")
 	}
 
 	// Convert 16 raw bytes into the 32-character hex map key.
 	token := hex.EncodeToString(data[1:17])
+	counterVal := binary.BigEndian.Uint32(data[17:21])
 
 	if cfg.Token != token {
-		return 0, "", nil, errors.New("invalid session")
+		return 0, 0, "", nil, errors.New("invalid session")
 	}
 
 	key := cfg.EncryptionKey
 
 	payload, err := DecryptPacket(data, key)
 	if err != nil {
-		return 0, "", nil, err
+		return 0, 0, "", nil, err
 	}
 
-	return version, token, payload, nil
+	return version, counterVal, token, payload, nil
 }

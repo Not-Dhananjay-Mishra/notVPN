@@ -45,6 +45,7 @@ func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, string, er
 			EncryptionSalt: salt,
 			Counter:        atomic.Uint64{},
 			LastSeen:       time.Now(),
+			Window:         &ReplayWindow{Highest: 0, Bitmap: [4]uint64{0, 0, 0, 0}},
 		}
 
 		cfg.ClientConfigs[tkn] = config
@@ -72,6 +73,7 @@ func GeneratePrivateIP(cfg *Config, Clientip string) (string, string, string, er
 				Counter:        atomic.Uint64{},
 				PrivateIPv6:    ipv6,
 				LastSeen:       time.Now(),
+				Window:         &ReplayWindow{Highest: 0, Bitmap: [4]uint64{0, 0, 0, 0}},
 			}
 			cfg.ClientConfigs[tkn] = config
 			cfg.PvtIPToToken[ip] = tkn

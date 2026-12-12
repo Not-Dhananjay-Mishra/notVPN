@@ -2,6 +2,7 @@ package communication
 
 import (
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"log"
@@ -23,6 +24,7 @@ type ClientConfig struct {
 	Token          string
 	Counter        atomic.Uint64
 	LastSeen       time.Time
+	Window         *ReplayWindow
 }
 
 type Config struct {
@@ -88,15 +90,15 @@ func DecryptPacket(packet []byte, keyHex string) ([]byte, error) {
 	)
 }
 
-func Split(data []byte, cfg *Config) (int, string, []byte, error) {
+func Split(data []byte, cfg *Config) (int, uint32, string, []byte, error) {
 	if len(data) < HeaderSize+chacha20poly1305.Overhead {
-		return 0, "", nil, errors.New("data too short")
+		return 0, 0, "", nil, errors.New("data too short")
 	}
 
 	version := int(data[0])
 
 	if version != ProtocolVersion {
-		return 0, "", nil, errors.New("unsupported version")
+		return 0, 0, "", nil, errors.New("unsupported version")
 	}
 
 	// Convert 16 raw bytes into the 32-character hex map key.
@@ -108,19 +110,20 @@ func Split(data []byte, cfg *Config) (int, string, []byte, error) {
 
 	if !exists || client == nil {
 		cfg.Mu.RUnlock()
-		return 0, "", nil, errors.New("invalid session")
+		return 0, 0, "", nil, errors.New("invalid session")
 	}
 
 	key := client.EncryptionSalt
+	counterVal := binary.BigEndian.Uint32(data[17:21])
 
 	cfg.Mu.RUnlock()
 
 	payload, err := DecryptPacket(data, key)
 	if err != nil {
-		return 0, "", nil, err
+		return 0, 0, "", nil, err
 	}
 
-	return version, token, payload, nil
+	return version, counterVal, token, payload, nil
 }
 
 func GetConfig() *Config {
@@ -172,7 +175,7 @@ func Reciver(cfg *Config) {
 		if n < HeaderSize+chacha20poly1305.Overhead+20 {
 			continue
 		}
-		_, token, packet, err := Split(buffer[:n], cfg)
+		_, counter, token, packet, err := Split(buffer[:n], cfg)
 		if err != nil {
 			log.Println("Error splitting packet:", err)
 			continue
@@ -193,6 +196,12 @@ func Reciver(cfg *Config) {
 		cfg.Mu.Lock()
 
 		client, exists := cfg.ClientConfigs[token]
+
+		if client.Window.IsReplay(counter) {
+			cfg.Mu.Unlock()
+			log.Println("Replay attack detected for token:", token, "counter:", counter, "source private IP:", srcPvt)
+			continue
+		}
 
 		if !exists || client == nil || (client.PrivateIP != srcPvt && client.PrivateIPv6 != srcPvt) {
 			cfg.Mu.Unlock()
