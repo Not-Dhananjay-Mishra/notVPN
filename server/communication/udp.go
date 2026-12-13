@@ -31,11 +31,11 @@ type Config struct {
 	Ifce           *water.Interface
 	TunnelName     string
 	Conn           *net.UDPConn
-	ReciverAddr    map[string]*net.UDPAddr
-	ClientToPvt    map[string]string
-	ClientConfigs  map[string]*ClientConfig
-	PvtIPToToken   map[string]string
-	PvtIPv6ToToken map[string]string
+	ReciverAddr    map[string]*net.UDPAddr  // PvtIP to UDPAddr mapping
+	ClientToPvt    map[string]string        // Client IP to PvtIP mapping
+	ClientConfigs  map[string]*ClientConfig // Token to ClientConfig mapping
+	PvtIPToToken   map[string]string        // PvtIP to Token mapping
+	PvtIPv6ToToken map[string]string        // PvtIPv6 to Token mapping
 
 	Mu sync.RWMutex
 }
@@ -55,7 +55,7 @@ func generateSalt() string {
 }
 
 const (
-	HeaderSize      = 21
+	HeaderSize      = 25
 	TokenSize       = 16
 	ProtocolVersion = 1
 )
@@ -90,15 +90,22 @@ func DecryptPacket(packet []byte, keyHex string) ([]byte, error) {
 	)
 }
 
-func Split(data []byte, cfg *Config) (int, uint32, string, []byte, error) {
+// Split the packet into its components: version, counter, typeOfService, token, and payload.
+// version: 1 byte
+// token: 16 bytes
+// counter: 4 bytes
+// typeOfService: 4 bytes
+// payload: variable length
+// Auth tag: 16 bytes (added by AEAD)
+func Split(data []byte, cfg *Config) (int, uint32, uint32, string, []byte, error) {
 	if len(data) < HeaderSize+chacha20poly1305.Overhead {
-		return 0, 0, "", nil, errors.New("data too short")
+		return 0, 0, 0, "", nil, errors.New("data too short")
 	}
 
 	version := int(data[0])
 
 	if version != ProtocolVersion {
-		return 0, 0, "", nil, errors.New("unsupported version")
+		return 0, 0, 0, "", nil, errors.New("unsupported version")
 	}
 
 	// Convert 16 raw bytes into the 32-character hex map key.
@@ -110,20 +117,21 @@ func Split(data []byte, cfg *Config) (int, uint32, string, []byte, error) {
 
 	if !exists || client == nil {
 		cfg.Mu.RUnlock()
-		return 0, 0, "", nil, errors.New("invalid session")
+		return 0, 0, 0, "", nil, errors.New("invalid session")
 	}
 
 	key := client.EncryptionSalt
 	counterVal := binary.BigEndian.Uint32(data[17:21])
+	typeOfService := binary.BigEndian.Uint32(data[21:25])
 
 	cfg.Mu.RUnlock()
 
 	payload, err := DecryptPacket(data, key)
 	if err != nil {
-		return 0, 0, "", nil, err
+		return 0, 0, 0, "", nil, err
 	}
 
-	return version, counterVal, token, payload, nil
+	return version, counterVal, typeOfService, token, payload, nil
 }
 
 func GetConfig() *Config {
@@ -175,16 +183,13 @@ func Reciver(cfg *Config) {
 		if n < HeaderSize+chacha20poly1305.Overhead+20 {
 			continue
 		}
-		_, counter, token, packet, err := Split(buffer[:n], cfg)
+		_, counter, typeOfService, token, packet, err := Split(buffer[:n], cfg)
 		if err != nil {
 			log.Println("Error splitting packet:", err)
 			continue
 		}
 
-		// TODO: Add support for IPv6 packets
-		// if packet[0]>>4 != 4 {
-		// 	continue
-		// }
+		_ = typeOfService // Currently unused, but can be used for future enhancements
 
 		_, srcPvt, _, err := GetSourceAndDestinationIPs(packet)
 		// fmt.Println("Version:", version, "Source Private IP:", srcPvt, "Destination Address:", destAddr)
@@ -281,6 +286,7 @@ func SendResponse(packet []byte, cfg *Config) {
 		token,
 		key,
 		uint32(counter),
+		0, // typeOfService is currently set to 0; can be modified as needed
 	)
 
 	if err != nil {

@@ -48,6 +48,11 @@ func Handler(cfg *communication.Config) {
 	app.DELETE("/disconnect", func(req *notnet.Request, res *notnet.Response) error {
 		privateIP := req.Query("private_ip")
 		tkn := req.Query("token")
+		encryptionKey := req.Query("encryption_key")
+
+		if privateIP == "" || tkn == "" || encryptionKey == "" {
+			return res.JSON(400, map[string]string{"error": "private_ip, token, and encryption_key query parameters are required"})
+		}
 		host, _, err := net.SplitHostPort(req.HTTPRequest.RemoteAddr)
 		if err != nil {
 			host = req.HTTPRequest.RemoteAddr
@@ -60,6 +65,10 @@ func Handler(cfg *communication.Config) {
 
 		cfg.Mu.Lock()
 		defer cfg.Mu.Unlock()
+		if clientConfig, exists := cfg.ClientConfigs[tkn]; !exists || clientConfig.EncryptionSalt != encryptionKey {
+			return res.JSON(401, map[string]string{"error": "unauthorized"})
+		}
+
 		if clientConfig, exists := cfg.ClientConfigs[tkn]; !exists || clientConfig.Token != tkn {
 			return res.JSON(401, map[string]string{"error": "unauthorized"})
 		}

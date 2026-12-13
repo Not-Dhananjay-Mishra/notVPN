@@ -29,6 +29,7 @@ func EncryptPacket(
 	packet []byte,
 	token, keyHex string,
 	counter uint32,
+	typeOfService uint32,
 ) ([]byte, error) {
 
 	key, err := hex.DecodeString(keyHex)
@@ -52,6 +53,7 @@ func EncryptPacket(
 	copy(header[1:17], tokenBytes)
 
 	binary.BigEndian.PutUint32(header[17:21], counter)
+	binary.BigEndian.PutUint32(header[21:25], typeOfService)
 
 	var nonce [12]byte
 

@@ -24,7 +24,8 @@ The project includes a Go VPN server and a native macOS desktop client built wit
 ## Transport protocol
 
 notVPN uses a compact binary packet format over UDP:
-<img width="1672" height="524" alt="image" src="https://github.com/user-attachments/assets/71d43ff9-d328-497f-b400-1bdf920c4d0a" />
+
+<img width="1672" height="524" alt="image" src="https://github.com/user-attachments/assets/3def1dbe-d29f-4542-bfdf-d4b13133b070" />
 
 | Field | Size | Description |
 | --- | ---: | --- |

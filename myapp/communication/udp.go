@@ -81,12 +81,12 @@ func GetConfig(serverIP string) *Config {
 }
 
 const (
-	HeaderSize      = 21
+	HeaderSize      = 25
 	TokenSize       = 16
 	ProtocolVersion = 1
 )
 
-func EncryptPacket(packet []byte, token, keyHex string, counter uint32) ([]byte, error) {
+func EncryptPacket(packet []byte, token, keyHex string, counter uint32, typeOfService uint32) ([]byte, error) {
 	key, err := hex.DecodeString(keyHex)
 	if err != nil {
 		return nil, err
@@ -109,6 +109,7 @@ func EncryptPacket(packet []byte, token, keyHex string, counter uint32) ([]byte,
 	copy(header[1:17], tokenBytes)
 
 	binary.BigEndian.PutUint32(header[17:21], counter)
+	binary.BigEndian.PutUint32(header[21:25], typeOfService)
 
 	var nonce [12]byte
 	copy(nonce[8:], header[17:21])
@@ -134,6 +135,7 @@ func SendPacket(packet []byte, cfg *Config) {
 		cfg.Token,
 		cfg.EncryptionKey,
 		uint32(counter),
+		0, // typeOfService is currently set to 0; can be modified as needed
 	)
 
 	if err != nil {
@@ -160,10 +162,13 @@ func RecivePacket(cfg *Config) {
 		}
 
 		log.Printf("Received %d bytes from server", n)
-		_, counter, token, payload, err := Split(buffer[:n], cfg)
+		_, counter, typeOfService, token, payload, err := Split(buffer[:n], cfg)
 		if err != nil {
 			log.Println("split error:", err)
 		}
+
+		_ = typeOfService // Currently unused, but can be used for future enhancements
+
 		if token != cfg.Token {
 			log.Println("Invalid token received, ignoring packet")
 			continue
@@ -231,15 +236,16 @@ func DecryptPacket(packet []byte, keyHex string) ([]byte, error) {
 	)
 }
 
-func Split(data []byte, cfg *Config) (int, uint32, string, []byte, error) {
+func Split(data []byte, cfg *Config) (int, uint32, uint32, string, []byte, error) {
 	if len(data) < HeaderSize+chacha20poly1305.Overhead {
-		return 0, 0, "", nil, errors.New("data too short")
+		return 0, 0, 0, "", nil, errors.New("data too short")
 	}
 
 	version := int(data[0])
+	typeOfService := binary.BigEndian.Uint32(data[21:25])
 
 	if version != ProtocolVersion {
-		return 0, 0, "", nil, errors.New("unsupported version")
+		return 0, 0, 0, "", nil, errors.New("unsupported version")
 	}
 
 	// Convert 16 raw bytes into the 32-character hex map key.
@@ -247,15 +253,15 @@ func Split(data []byte, cfg *Config) (int, uint32, string, []byte, error) {
 	counterVal := binary.BigEndian.Uint32(data[17:21])
 
 	if cfg.Token != token {
-		return 0, 0, "", nil, errors.New("invalid session")
+		return 0, 0, 0, "", nil, errors.New("invalid session")
 	}
 
 	key := cfg.EncryptionKey
 
 	payload, err := DecryptPacket(data, key)
 	if err != nil {
-		return 0, 0, "", nil, err
+		return 0, 0, 0, "", nil, err
 	}
 
-	return version, counterVal, token, payload, nil
+	return version, counterVal, typeOfService, token, payload, nil
 }
