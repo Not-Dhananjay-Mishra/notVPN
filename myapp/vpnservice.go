@@ -180,7 +180,7 @@ func (g *VPNService) PingInMS(serverIP string) int {
 		return -1
 	}
 
-	return int(time.Since(start).Milliseconds()) / 2
+	return int(time.Since(start).Milliseconds())
 }
 
 func (g *VPNService) GetDataTransfer() (uint64, uint64) {
