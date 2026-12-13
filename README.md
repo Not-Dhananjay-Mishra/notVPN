@@ -27,11 +27,13 @@ notVPN uses a compact binary packet format over UDP:
 
 <img width="1672" height="524" alt="image" src="https://github.com/user-attachments/assets/3def1dbe-d29f-4542-bfdf-d4b13133b070" />
 
+
 | Field | Size | Description |
 | --- | ---: | --- |
 | Version | 1 byte | Protocol version (currently 1) |
 | Session ID | 16 bytes | Identifies the allocated client session |
 | Counter | 4 bytes | Big-endian packet counter used in nonce construction |
+| Type of Service | 4 bytes | Identifier specifying the packet's purpose, such as data, keepalive, or disconnect |
 | Ciphertext | Variable | ChaCha20-encrypted IPv4 or IPv6 packet |
 | Authentication tag | 16 bytes | Poly1305 integrity and authenticity tag |
 

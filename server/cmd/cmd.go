@@ -22,7 +22,7 @@ func StartServer(tunnelName string) error {
 		{"ip", "link", "set", "dev", tunnelName,
 			"mtu", "1400", "up"},
 
-		{"sysctl", "-w", "net.ipv4.ip_forward=1"},
+		// {"sysctl", "-w", "net.ipv4.ip_forward=1"},
 
 		{"iptables", "-t", "nat", "-A", "POSTROUTING",
 			"-s", "10.4.0.0/24", "-o", "eth0",
@@ -42,7 +42,7 @@ func StartServer(tunnelName string) error {
 		{"ip", "-6", "addr", "replace",
 			"fd12:3456:789a::1/64", "dev", tunnelName},
 
-		{"sysctl", "-w", "net.ipv6.conf.all.forwarding=1"},
+		// {"sysctl", "-w", "net.ipv6.conf.all.forwarding=1"},
 
 		{"ip6tables", "-t", "nat", "-A", "POSTROUTING",
 			"-s", "fd12:3456:789a::/64",

@@ -483,140 +483,142 @@ export default function App() {
           </div>
         </header>
 
-        <section className={`nv-hero ${connected ? "is-online" : ""}`}>
-          <div className="nv-power-area">
-            <div className="nv-orbit" />
-            <div className="nv-orbit nv-orbit-outer" />
-            <button
-              className={`nv-power ${busy ? "is-busy" : ""}`}
-              onClick={toggleVPN}
-              disabled={busy || (connected === false && !validIP)}
-              aria-label={actionText}
-            >
-              {busy ? <span className="nv-spinner" /> : <Icon name="power" size={39} />}
-            </button>
-          </div>
-          <h2>{busy ? `${operation}…` : status}</h2>
-          <p>{connected ? "Your local VPN tunnel is running."
-            : connected === null ? "Checking your VPN service."
-            : "Connect to your selected server."}</p>
-          <div className="nv-duration">
-            <Icon name="clock" size={15} />
-            <span>{connected && startedAt === null ? "--:--:--" : formatDuration(seconds)}</span>
-          </div>
-        </section>
+        <div className="nv-dashboard">
+          <section className={`nv-hero ${connected ? "is-online" : ""}`}>
+            <div className="nv-power-area">
+              <div className="nv-orbit" />
+              <div className="nv-orbit nv-orbit-outer" />
+              <button
+                className={`nv-power ${busy ? "is-busy" : ""}`}
+                onClick={toggleVPN}
+                disabled={busy || (connected === false && !validIP)}
+                aria-label={actionText}
+              >
+                {busy ? <span className="nv-spinner" /> : <Icon name="power" size={39} />}
+              </button>
+            </div>
+            <h2>{busy ? `${operation}…` : status}</h2>
+            <p>{connected ? "Your local VPN tunnel is running."
+              : connected === null ? "Checking your VPN service."
+              : "Connect to your selected server."}</p>
+            <div className="nv-duration">
+              <Icon name="clock" size={15} />
+              <span>{connected && startedAt === null ? "--:--:--" : formatDuration(seconds)}</span>
+            </div>
+          </section>
 
-        <section className="nv-section" aria-label="Connection details">
-          <div className="nv-section-heading">
-            <h3>Connection details</h3>
-          </div>
-          <div className="nv-metrics">
-            <article className="nv-metric">
-              <div className="nv-metric-label"><Icon name="activity" size={17} /> Latency</div>
-              <div className={`nv-metric-value nv-ping-${pingClass}`}>{pingText}</div>
-              <div className="nv-metric-caption">
-                {isSelf ? "Local device" : pingChecking && ping !== null ? "Refreshing…" : "Server round-trip"}
-              </div>
-            </article>
-            <article className="nv-metric">
-              <div className="nv-metric-label"><Icon name="network" size={17} /> Private IPv4</div>
-              <div className="nv-ip-row">
-                <div className="nv-metric-value nv-ip">{privateIP || "—"}</div>
-                {privateIP && <button className="nv-copy" onClick={() => copyPrivateIP(privateIP, "ipv4")}
-                  title={copied === "ipv4" ? "Copied" : "Copy private IPv4"} aria-label={copied === "ipv4" ? "Copied" : "Copy private IPv4"}>
-                  <Icon name={copied === "ipv4" ? "check" : "copy"} size={15} />
-                </button>}
-              </div>
-              <div className="nv-metric-caption">{privateIP ? "Assigned by server" : "Not assigned"}</div>
-            </article>
-            <article className="nv-metric nv-ipv6-card">
-              <div className="nv-metric-label"><Icon name="network" size={15} /> Private IPv6</div>
-              <div className="nv-ip-row nv-ipv6-row">
-                <div className="nv-ip nv-ipv6" title={privateIPv6 || undefined}>
-                  {privateIPv6 || "—"}
+          <section className="nv-section nv-connection" aria-label="Connection details">
+            <div className="nv-section-heading">
+              <h3>Connection details</h3>
+            </div>
+            <div className="nv-metrics">
+              <article className="nv-metric">
+                <div className="nv-metric-label"><Icon name="activity" size={17} /> Latency</div>
+                <div className={`nv-metric-value nv-ping-${pingClass}`}>{pingText}</div>
+                <div className="nv-metric-caption">
+                  {isSelf ? "Local device" : pingChecking && ping !== null ? "Server round-trip" : "Server round-trip"}
                 </div>
-                {privateIPv6 && <button className="nv-copy" onClick={() => copyPrivateIP(privateIPv6, "ipv6")}
-                  title={copied === "ipv6" ? "Copied" : "Copy private IPv6"} aria-label={copied === "ipv6" ? "Copied" : "Copy private IPv6"}>
-                  <Icon name={copied === "ipv6" ? "check" : "copy"} size={15} />
-                </button>}
-              </div>
-            </article>
-          </div>
-        </section>
-
-        <section className="nv-section nv-transfer" aria-label="Session data transfer">
-          <div className="nv-section-heading">
-            <h3>Data transfer</h3>
-          </div>
-          <div className="nv-metrics">
-            <article className="nv-metric nv-transfer-card nv-download">
-              <div className="nv-metric-label"><Icon name="download" size={16} /> Download</div>
-              <div className="nv-metric-value">{downloadText}</div>
-              <div className="nv-metric-caption">Received this session</div>
-            </article>
-            <article className="nv-metric nv-transfer-card nv-upload">
-              <div className="nv-metric-label"><Icon name="upload" size={16} /> Upload</div>
-              <div className="nv-metric-value">{uploadText}</div>
-              <div className="nv-metric-caption">Sent this session</div>
-            </article>
-          </div>
-        </section>
-
-        <section className="nv-location" aria-label={isSelf ? "Your location" : "Server location"}>
-          <div className="nv-section-heading">
-            <h3>{isSelf ? "Your location" : "Server location"}</h3>
-          </div>
-          <div className="nv-location-card">
-            <ServerMap location={currentLocation} />
-            <div className="nv-location-info">
-              <span className="nv-flag" aria-hidden="true">
-                {countryFlag(currentLocation?.country_code)}
-              </span>
-              <div className="nv-location-name">
-                <strong>{currentLocation
-                  ? [currentLocation.city, currentLocation.country].filter(Boolean).join(", ")
-                  : locationState === "loading" && isIPv4(target)
-                    ? "Locating server…"
-                    : locationState === "error" && isIPv4(target)
-                      ? "Location unavailable"
-                      : isSelf ? "Local device" : "Enter a server IP"}</strong>
-                <span>{target || "No server selected"}</span>
-              </div>
-              {currentLocation && <span className="nv-location-tag"></span>}
-              {locationState === "error" && isIPv4(target) &&
-                <button className="nv-retry" title={locationError}
-                  onClick={() => setLocationRetry((value) => value + 1)}>Retry</button>}
+              </article>
+              <article className="nv-metric">
+                <div className="nv-metric-label"><Icon name="network" size={17} /> Private IPv4</div>
+                <div className="nv-ip-row">
+                  <div className="nv-metric-value nv-ip">{privateIP || "—"}</div>
+                  {privateIP && <button className="nv-copy" onClick={() => copyPrivateIP(privateIP, "ipv4")}
+                    title={copied === "ipv4" ? "Copied" : "Copy private IPv4"} aria-label={copied === "ipv4" ? "Copied" : "Copy private IPv4"}>
+                    <Icon name={copied === "ipv4" ? "check" : "copy"} size={15} />
+                  </button>}
+                </div>
+                <div className="nv-metric-caption">{privateIP ? "Assigned by server" : "Not assigned"}</div>
+              </article>
+              <article className="nv-metric nv-ipv6-card">
+                <div className="nv-metric-label"><Icon name="network" size={15} /> Private IPv6</div>
+                <div className="nv-ip-row nv-ipv6-row">
+                  <div className="nv-ip nv-ipv6" title={privateIPv6 || undefined}>
+                    {privateIPv6 || "—"}
+                  </div>
+                  {privateIPv6 && <button className="nv-copy" onClick={() => copyPrivateIP(privateIPv6, "ipv6")}
+                    title={copied === "ipv6" ? "Copied" : "Copy private IPv6"} aria-label={copied === "ipv6" ? "Copied" : "Copy private IPv6"}>
+                    <Icon name={copied === "ipv6" ? "check" : "copy"} size={15} />
+                  </button>}
+                </div>
+              </article>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <section className="nv-server" aria-label="Server settings">
-          <label htmlFor="nv-server-ip">VPN server</label>
-          <div className={`nv-input-wrap ${!validIP && serverIP && !connected ? "is-invalid" : ""}`}>
-            <Icon name="server" size={19} />
-            <input
-              id="nv-server-ip" type="text" value={connected ? activeServer || "" : serverIP}
-              onChange={(event) => setServerIP(event.target.value)}
-              onKeyDown={(event) => { if (event.key === "Enter" && !connected && validIP) toggleVPN(); }}
-              disabled={Boolean(connected) || busy || connected === null}
-              placeholder={connected ? "Active server unavailable" : "Enter server IPv4 address"}
-              spellCheck={false} autoComplete="off" aria-invalid={!validIP && !connected}
-            />
-            <span className="nv-port">:9434</span>
-          </div>
-          {!validIP && !connected && serverIP && <p className="nv-validation">Use an IPv4 address, without a port.</p>}
-          <button className={`nv-action ${connected ? "nv-disconnect" : ""}`}
-            onClick={toggleVPN} disabled={busy || (connected === false && !validIP)}>
-            {busy ? <span className="nv-spinner nv-spinner-small" /> : <Icon name="power" size={18} />}
-            {actionText}
-          </button>
-          {message && (
-            <div className={`nv-message nv-message-${message.type}`} role="status">
-              <Icon name={message.type === "success" ? "check" : "info"} size={17} />
-              <span>{message.text}</span>
+          <section className="nv-section nv-transfer" aria-label="Session data transfer">
+            <div className="nv-section-heading">
+              <h3>Data transfer</h3>
             </div>
-          )}
-        </section>
+            <div className="nv-metrics">
+              <article className="nv-metric nv-transfer-card nv-download">
+                <div className="nv-metric-label"><Icon name="download" size={16} /> Download</div>
+                <div className="nv-metric-value">{downloadText}</div>
+                <div className="nv-metric-caption">Received this session</div>
+              </article>
+              <article className="nv-metric nv-transfer-card nv-upload">
+                <div className="nv-metric-label"><Icon name="upload" size={16} /> Upload</div>
+                <div className="nv-metric-value">{uploadText}</div>
+                <div className="nv-metric-caption">Sent this session</div>
+              </article>
+            </div>
+          </section>
+
+          <section className="nv-location" aria-label={isSelf ? "Your location" : "Server location"}>
+            <div className="nv-section-heading">
+              <h3>{isSelf ? "Your location" : "Server location"}</h3>
+            </div>
+            <div className="nv-location-card">
+              <ServerMap location={currentLocation} />
+              <div className="nv-location-info">
+                <span className="nv-flag" aria-hidden="true">
+                  {countryFlag(currentLocation?.country_code)}
+                </span>
+                <div className="nv-location-name">
+                  <strong>{currentLocation
+                    ? [currentLocation.city, currentLocation.country].filter(Boolean).join(", ")
+                    : locationState === "loading" && isIPv4(target)
+                      ? "Locating server…"
+                      : locationState === "error" && isIPv4(target)
+                        ? "Location unavailable"
+                        : isSelf ? "Local device" : "Enter a server IP"}</strong>
+                  <span>{target || "No server selected"}</span>
+                </div>
+                {currentLocation && <span className="nv-location-tag"></span>}
+                {locationState === "error" && isIPv4(target) &&
+                  <button className="nv-retry" title={locationError}
+                    onClick={() => setLocationRetry((value) => value + 1)}>Retry</button>}
+              </div>
+            </div>
+          </section>
+
+          <section className="nv-server" aria-label="Server settings">
+            <label htmlFor="nv-server-ip">VPN server</label>
+            <div className={`nv-input-wrap ${!validIP && serverIP && !connected ? "is-invalid" : ""}`}>
+              <Icon name="server" size={19} />
+              <input
+                id="nv-server-ip" type="text" value={connected ? activeServer || "" : serverIP}
+                onChange={(event) => setServerIP(event.target.value)}
+                onKeyDown={(event) => { if (event.key === "Enter" && !connected && validIP) toggleVPN(); }}
+                disabled={Boolean(connected) || busy || connected === null}
+                placeholder={connected ? "Active server unavailable" : "Enter server IPv4 address"}
+                spellCheck={false} autoComplete="off" aria-invalid={!validIP && !connected}
+              />
+              <span className="nv-port">:9434</span>
+            </div>
+            {!validIP && !connected && serverIP && <p className="nv-validation">Use an IPv4 address, without a port.</p>}
+            <button className={`nv-action ${connected ? "nv-disconnect" : ""}`}
+              onClick={toggleVPN} disabled={busy || (connected === false && !validIP)}>
+              {busy ? <span className="nv-spinner nv-spinner-small" /> : <Icon name="power" size={18} />}
+              {actionText}
+            </button>
+            {message && (
+              <div className={`nv-message nv-message-${message.type}`} role="status">
+                <Icon name={message.type === "success" ? "check" : "info"} size={17} />
+                <span>{message.text}</span>
+              </div>
+            )}
+          </section>
+        </div>
 
         <footer className="nv-footer">
           <span>notVPN v0.1.0</span>
