@@ -78,7 +78,6 @@ func DecryptPacket(packet []byte, keyHex string) ([]byte, error) {
 	header := packet[:HeaderSize]
 	ciphertext := packet[HeaderSize:]
 
-	// 8 zero bytes + 4-byte packet counter.
 	var nonce [12]byte
 	copy(nonce[8:], header[17:21])
 

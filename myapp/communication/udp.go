@@ -10,14 +10,12 @@ import (
 	"sync/atomic"
 
 	"golang.org/x/crypto/chacha20poly1305"
-
-	"github.com/songgao/water"
 )
 
 // Config holds the configuration for the VPN connection.
 type Config struct {
 	// Ifce is the TUN interface used for the VPN connection.
-	Ifce       *water.Interface
+	Ifce       Tunnel
 	TunnelName string
 	Conn       *net.UDPConn
 	// ServerIP is the public IP address of the server.
@@ -38,9 +36,7 @@ func GetConfig(serverIP string) *Config {
 		log.Println("SERVER_IP environment variable is not set")
 	}
 	privateIP, token, encryptionKey, privateIPv6 := api.GetPrivateIP(serverIP)
-	ifce, err := water.New(water.Config{
-		DeviceType: water.TUN,
-	})
+	ifce, err := NewTunnel()
 	if err != nil {
 		log.Println("Error creating TUN interface:", err)
 	}
@@ -179,29 +175,10 @@ func RecivePacket(cfg *Config) {
 			continue
 		}
 
-		n, err = cfg.Ifce.Write(payload)
-		if err != nil {
-			log.Println("TUN write error:", err)
-		}
+		WriteToTunnel(payload, cfg)
 
 		log.Printf("Forwarded %d bytes from server to TUN", n)
 		cfg.DataInBytes <- n
-	}
-}
-
-func ReadInTunnel(cfg *Config) {
-	buffer := make([]byte, 65535)
-
-	for {
-		n, err := cfg.Ifce.Read(buffer)
-		if err != nil {
-			log.Println("TUN read error:", err)
-			return
-		}
-
-		log.Printf("Captured %d bytes from TUN", n)
-
-		SendPacket(buffer[:n], cfg)
 	}
 }
 
